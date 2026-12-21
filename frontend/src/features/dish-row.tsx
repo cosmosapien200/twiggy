@@ -14,7 +14,7 @@ export function DishRow({
   dish, restaurant, total, headingLevel: Heading = 'h3',
 }: { dish: Dish; restaurant: Restaurant; total?: number; headingLevel?: 'h3' | 'h4' }) {
   const unsafe = dish.unsafe_reason !== null
-  const canOrder = restaurant.is_open && restaurant.delivery_fee !== null
+  const canAdd = restaurant.delivery_fee !== null // a closed restaurant only blocks checkout
   return (
     <li className={cn('flex gap-4 py-4', unsafe && '-mx-3 rounded-lg bg-unsafe-soft px-3')}>
       <div className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ export function DishRow({
             </>
           )}
         </p>
-        <DishControl dish={dish} restaurant={restaurant} disabled={!canOrder} />
+        <DishControl dish={dish} restaurant={restaurant} disabled={!canAdd} />
       </div>
     </li>
   )
@@ -114,7 +114,7 @@ function DishControl({
 
 export function Stepper({
   dishId, name, quantity, canIncrease = true,
-}: { dishId: number; name: string; quantity: number; canIncrease?: boolean }) {
+}: { dishId: string; name: string; quantity: number; canIncrease?: boolean }) {
   const { setQuantity, remove, busyDishes } = useCartActions()
   const busy = busyDishes.has(dishId)
   const button = 'grid size-10 place-items-center outline-none hover:bg-white/15 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-turmeric disabled:opacity-40'

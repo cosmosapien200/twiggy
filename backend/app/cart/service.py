@@ -17,8 +17,7 @@ from app.cart.schemas import (
     ChangeQuantityInput,
 )
 from app.catalog.models import Dish, Restaurant
-from app.catalog.service import get_dishes, is_open, unsafe_reason
-from app.core import clock
+from app.catalog.service import get_dishes, unsafe_reason
 from app.core.errors import ConflictError, NotFoundError, UnsafeDishError
 from app.core.money import rupees
 from app.pricing.service import Delivery, Line, load_fee_tiers, plan_delivery
@@ -27,7 +26,7 @@ from app.profile.service import Customer, get_customer
 
 @dataclass(frozen=True)
 class CheckedCart:
-    """A cart that can be ordered right now."""
+    """A cart that passed the checks. Its restaurant may still be closed, see lock_checked_cart."""
 
     version: int
     customer: Customer
@@ -35,8 +34,8 @@ class CheckedCart:
     delivery: Delivery
     fee_paise: int
     lines: list[Line]
-    dish_names: dict[int, str]
-    warnings: dict[int, str]  # by dish id, all accepted by the user
+    dish_names: dict[str, str]
+    warnings: dict[str, str]  # by dish id, all accepted by the user
     eta_minutes: int
 
 
@@ -69,7 +68,7 @@ async def add_item(
 async def change_quantity(
     session: AsyncSession,
     user_id: UUID,
-    dish_id: int,
+    dish_id: str,
     data: ChangeQuantityInput,
     *,
     allow_unsafe: bool = False,
@@ -80,7 +79,7 @@ async def change_quantity(
     return await _save_item(session, cart, item, data.accept_warning, allow_unsafe)
 
 
-async def remove_item(session: AsyncSession, user_id: UUID, dish_id: int) -> CartOutput:
+async def remove_item(session: AsyncSession, user_id: UUID, dish_id: str) -> CartOutput:
     """Remove a dish. This skips the checks, so a cart with a problem can always be fixed."""
     cart = await lock_cart(session, user_id)
     cart.items.remove(_require_item(cart, dish_id))
@@ -100,7 +99,10 @@ async def lock_checked_cart(
 
     Without allow_unsafe, even a dish whose warning the user accepted in the web app is refused.
     """
-    return await _check(session, await lock_cart(session, user_id), allow_unsafe=allow_unsafe)
+    checked = await _check(session, await lock_cart(session, user_id), allow_unsafe=allow_unsafe)
+    if not checked.restaurant.is_open:
+        raise ConflictError(f"{checked.restaurant.name} is closed right now")
+    return checked
 
 
 async def empty_after_order(session: AsyncSession, user_id: UUID) -> None:
@@ -149,10 +151,12 @@ async def _save(session: AsyncSession, cart: Cart) -> CartOutput:
 
 
 async def _check(
-    session: AsyncSession, cart: Cart, *, allow_unsafe: bool, only_dish_id: int | None = None
+    session: AsyncSession, cart: Cart, *, allow_unsafe: bool, only_dish_id: str | None = None
 ) -> CheckedCart:
-    """Apply every rule for ordering. Adding, previewing and placing all go through here.
+    """Apply every rule but one. Adding, previewing and placing all go through here.
 
+    A closed restaurant isn't checked, so a cart can be filled before it opens.
+    lock_checked_cart refuses to order from one.
     only_dish_id limits the safety check to that dish.
     """
     if not cart.items:
@@ -160,7 +164,7 @@ async def _check(
     dishes = await get_dishes(session, [item.dish_id for item in cart.items])
     customer = await get_customer(session, cart.user_id)
 
-    warnings: dict[int, str] = {}
+    warnings: dict[str, str] = {}
     for item in cart.items:
         dish = dishes[item.dish_id]
         if reason := unsafe_reason(dish, customer.diet, customer.allergens):
@@ -174,8 +178,6 @@ async def _check(
             raise ConflictError(f"{dish.name} isn't available right now")
 
     restaurant = _only_restaurant(cart.items, dishes)
-    if not is_open(restaurant, clock.now()):
-        raise ConflictError(f"{restaurant.name} is closed right now")
     delivery = plan_delivery(await load_fee_tiers(session), restaurant, customer.location)
     if delivery.fee_paise is None:
         raise ConflictError(f"{restaurant.name} is too far away to deliver to you")
@@ -196,7 +198,7 @@ async def _check(
     )
 
 
-def _only_restaurant(items: Sequence[CartItem], dishes: dict[int, Dish]) -> Restaurant:
+def _only_restaurant(items: Sequence[CartItem], dishes: dict[str, Dish]) -> Restaurant:
     first = dishes[items[0].dish_id].restaurant
     for item in items:
         if dishes[item.dish_id].restaurant_id != first.id:
@@ -207,11 +209,11 @@ def _only_restaurant(items: Sequence[CartItem], dishes: dict[int, Dish]) -> Rest
     return first
 
 
-def _find_item(cart: Cart, dish_id: int) -> CartItem | None:
+def _find_item(cart: Cart, dish_id: str) -> CartItem | None:
     return next((item for item in cart.items if item.dish_id == dish_id), None)
 
 
-def _require_item(cart: Cart, dish_id: int) -> CartItem:
+def _require_item(cart: Cart, dish_id: str) -> CartItem:
     item = _find_item(cart, dish_id)
     if item is None:
         raise NotFoundError("This dish isn't in your cart")
@@ -230,7 +232,7 @@ async def _to_output(session: AsyncSession, user_id: UUID, items: Sequence[CartI
     total = sum(dishes[item.dish_id].price_paise * item.quantity for item in items)
     return CartOutput(
         restaurant=CartRestaurant(
-            id=restaurant.id, name=restaurant.name, is_open=is_open(restaurant, clock.now())
+            id=restaurant.id, name=restaurant.name, is_open=restaurant.is_open
         ),
         items=[
             CartItemOutput(

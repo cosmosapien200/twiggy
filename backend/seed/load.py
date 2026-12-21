@@ -1,7 +1,8 @@
-"""Load restaurants, dishes, offers and delivery fees from a folder of JSON files.
+"""Load the contest's restaurants and dishes, plus our own delivery fees and offers.
 
-This is the only code that knows the dataset's format. It stops on any value it doesn't recognise:
-a misread diet or allergen could hurt someone.
+This is the only code that knows the dataset's format. It stops on any field or value it doesn't
+recognise: a misread diet or allergen could hurt someone. The dataset's ids are kept as they are,
+because the contest's tests use them.
 """
 
 import argparse
@@ -26,12 +27,51 @@ from app.models import (
 )
 from app.safety.allergens import parse_allergens
 from app.safety.types import FoodType
-from seed.generate import OUTPUT_DIR
 
-FOOD_TYPES = {"veg": FoodType.VEG, "egg": FoodType.EGG, "non-veg": FoodType.NONVEG}
-SPICE_LEVELS = {"none": 0, "mild": 1, "medium": 2, "hot": 4, "extra hot": 5}
-# Up to this many km: fee in rupees. We don't deliver beyond the last one.
-DELIVERY_FEES = {2: 19, 4: 29, 7: 39, 10: 55, 15: 79}
+DATASET = Path(__file__).resolve().parents[2] / "data" / "twiggy_genie_v1"
+
+RESTAURANT_FIELDS = set(
+    "id name city cuisine description lat lng rating open_hours is_open price_band".split()
+)
+DISH_FIELDS = set(
+    "id restaurant_id name veg_type jain_friendly spice_level allergens price prep_minutes"
+    " rating".split()
+)
+# The stand-in data also has these.
+EXTRA_FIELDS = {"area", "description", "cuisine"}
+
+# Up to this many km: fee in rupees. We don't deliver beyond the last one. Delivery is free because
+# the dataset has no fees, so a total is just the dish prices. The farthest restaurant is 15.8 km
+# from its city's centre.
+DELIVERY_FEES = {20: 0}
+
+# The dataset has no offers, so these are ours. Amounts are in rupees.
+OFFERS = [
+    {
+        "code": "TWIGGY50",
+        "title": "50% off up to ₹100 on orders of ₹149 or more",
+        "discount_type": "percent",
+        "percent_off": 50,
+        "max_discount": 100,
+        "min_order": 149,
+        "max_uses_per_user": 1,
+    },
+    {
+        "code": "FLAT75",
+        "title": "₹75 off orders of ₹499 or more at selected restaurants",
+        "discount_type": "flat",
+        "amount_off": 75,
+        "min_order": 499,
+        "every_nth_restaurant": 4,
+    },
+    {
+        "code": "BIRYANI20",
+        "title": "20% off biryanis",
+        "discount_type": "percent",
+        "percent_off": 20,
+        "dish_name": "Biryani",
+    },
+]
 
 
 async def load(session: AsyncSession, folder: Path, *, replace: bool = False) -> dict[str, int]:
@@ -44,10 +84,12 @@ async def load(session: AsyncSession, folder: Path, *, replace: bool = False) ->
             text("TRUNCATE restaurants, offers, delivery_fee_tiers RESTART IDENTITY CASCADE")
         )
 
-    restaurants = {row["id"]: _restaurant(row) for row in _read(folder / "restaurants.json")}
+    restaurants = {
+        row["id"]: _restaurant(row) for row in _read(folder / "restaurants.json", RESTAURANT_FIELDS)
+    }
     dishes = {
         row["id"]: _dish(row, restaurants[row["restaurant_id"]])
-        for row in _read(folder / "dishes.json")
+        for row in _read(folder / "dishes.json", DISH_FIELDS)
     }
     session.add_all([*restaurants.values(), *dishes.values()])
     session.add_all(
@@ -56,71 +98,80 @@ async def load(session: AsyncSession, folder: Path, *, replace: bool = False) ->
     )
     await session.flush()
 
-    offers = _read(folder / "offers.json")
-    for row in offers:
+    for row in OFFERS:
         offer = _offer(row)
         session.add(offer)
         await session.flush()
-        session.add_all(
-            OfferRestaurant(offer_id=offer.id, restaurant_id=restaurants[key].id)
-            for key in row.get("restaurant_ids", [])
-        )
-        session.add_all(
-            OfferDish(offer_id=offer.id, dish_id=dishes[key].id) for key in row.get("dish_ids", [])
-        )
+        if step := row.get("every_nth_restaurant"):
+            session.add_all(
+                OfferRestaurant(offer_id=offer.id, restaurant_id=key)
+                for key in list(restaurants)[::step]
+            )
+        if name := row.get("dish_name"):
+            session.add_all(
+                OfferDish(offer_id=offer.id, dish_id=dish.id)
+                for dish in dishes.values()
+                if name in dish.name
+            )
     await session.flush()
-    return {"restaurants": len(restaurants), "dishes": len(dishes), "offers": len(offers)}
+    return {"restaurants": len(restaurants), "dishes": len(dishes), "offers": len(OFFERS)}
 
 
-def _read(path: Path) -> list[dict]:
-    return json.loads(path.read_text(encoding="utf-8"))
+def _read(path: Path, fields: set[str]) -> list[dict]:
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    if unknown := {field for row in rows for field in row} - fields - EXTRA_FIELDS:
+        raise ValueError(f"{path.name} has fields we don't store: {sorted(unknown)}")
+    return rows
 
 
 def _paise(rupees: float | None) -> int | None:
     return None if rupees is None else int(Decimal(str(rupees)) * 100)
 
 
-def _time(value: str | None) -> time | None:
-    return time.fromisoformat(value) if value else None
-
-
 def _restaurant(row: dict) -> Restaurant:
+    opens, closes = row["open_hours"].split("-") if row["open_hours"] else (None, None)
     return Restaurant(
-        external_id=row["id"],
+        id=row["id"],
         name=row["name"],
         description=row["description"],
         city=row["city"],
-        area=row["area"],
-        latitude=row["latitude"],
-        longitude=row["longitude"],
+        area=row.get("area"),
+        cuisine=row["cuisine"],
+        price_band=row["price_band"],
+        latitude=row["lat"],
+        longitude=row["lng"],
         rating=row["rating"],
         is_open=row["is_open"],
-        opens_at=_time(row["opens_at"]),
-        closes_at=_time(row["closes_at"]),
+        opens_at=time.fromisoformat(opens) if opens else None,
+        closes_at=time.fromisoformat(closes) if closes else None,
     )
 
 
 def _dish(row: dict, restaurant: Restaurant) -> Dish:
-    labels = row["allergens"]
+    labels = row["allergens"]  # an empty list means none, and null means not stated
     return Dish(
-        external_id=row["id"],
+        id=row["id"],
         restaurant=restaurant,
         name=row["name"],
-        description=row["description"],
-        cuisine=row["cuisine"],
-        food_type=FOOD_TYPES[row["type"]],
+        description=row.get("description"),
+        cuisine=row.get("cuisine"),
+        food_type=FoodType(row["veg_type"]),
         is_jain=row["jain_friendly"],
         allergens_known=labels is not None,
         allergens=[DishAllergen(allergen=allergen) for allergen in parse_allergens(labels or [])],
-        spice_level=SPICE_LEVELS[row["spice_level"]],
+        spice_level=row["spice_level"],
         price_paise=_paise(row["price"]),
-        prep_minutes=row["prep_time_minutes"],
+        prep_minutes=row["prep_minutes"],
         rating=row["rating"],
     )
 
 
 def _offer(row: dict) -> Offer:
-    scope = "restaurants" if "restaurant_ids" in row else "dishes" if "dish_ids" in row else "all"
+    scope = "all"
+    if "every_nth_restaurant" in row:
+        scope = "restaurants"
+    elif "dish_name" in row:
+        scope = "dishes"
     return Offer(
         code=row.get("code"),
         title=row["title"],
@@ -137,9 +188,11 @@ def _offer(row: dict) -> Offer:
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", nargs="?", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("folder", nargs="?", type=Path, default=DATASET)
     parser.add_argument("--replace", action="store_true", help="delete existing data first")
     options = parser.parse_args()
+    if not (options.folder / "dishes.json").exists():
+        raise SystemExit(f"No dataset in {options.folder}. See Data in backend/README.md")
     async with SessionLocal() as session:
         counts = await load(session, options.folder, replace=options.replace)
         await session.commit()

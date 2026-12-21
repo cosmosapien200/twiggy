@@ -18,7 +18,7 @@ class PlaceOrderInput(BaseModel):
 
 
 class OrderLine(BaseModel):
-    dish_id: int
+    dish_id: str
     name: str
     quantity: int
     unit_price: float  # rupees

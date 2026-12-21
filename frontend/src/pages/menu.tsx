@@ -50,7 +50,7 @@ export function MenuPage() {
       <div className="mx-auto grid max-w-[72rem] gap-x-10 px-4 py-6 sm:px-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <div className="space-y-3">
-            {!restaurant.is_open && <Notice>{restaurant.name} is closed right now, so you can look but not order.</Notice>}
+            {!restaurant.is_open && <Notice>{restaurant.name} is closed right now. You can fill your cart, but not order until it opens.</Notice>}
             {restaurant.delivery_fee === null && <Notice>This restaurant is too far away to deliver to you.</Notice>}
             {unsafe > 0 && (
               <Notice tone="danger">

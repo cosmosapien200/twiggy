@@ -13,8 +13,8 @@ import { ConfirmDialog, type Question } from './confirm-dialog'
 export function CartActionsProvider({ children }: { children: ReactNode }) {
   const [question, setQuestion] = useState<Question | null>(null)
   const answer = useRef<((yes: boolean) => void) | null>(null)
-  const [busyDishes, setBusyDishes] = useState<ReadonlySet<number>>(new Set())
-  const busy = useRef(new Set<number>())
+  const [busyDishes, setBusyDishes] = useState<ReadonlySet<string>>(new Set())
+  const busy = useRef(new Set<string>())
 
   const ask = useCallback(
     (next: Question) =>
@@ -56,7 +56,7 @@ export function CartActionsProvider({ children }: { children: ReactNode }) {
     }
 
     /** Run one change per dish at a time, and show what went wrong. */
-    async function change(dishId: number, run: () => Promise<Cart | null>): Promise<boolean> {
+    async function change(dishId: string, run: () => Promise<Cart | null>): Promise<boolean> {
       if (busy.current.has(dishId)) return false
       busy.current.add(dishId)
       setBusyDishes(new Set(busy.current))
@@ -84,7 +84,7 @@ export function CartActionsProvider({ children }: { children: ReactNode }) {
         body: { quantity: item.quantity, accept_warning },
       })
 
-    async function add(dish: DishToAdd, restaurant: { id: number; name: string }) {
+    async function add(dish: DishToAdd, restaurant: { id: string; name: string }) {
       // Ask everything before touching the old cart, so that cancelling changes nothing.
       const mayReplace = async (cart: Cart) => {
         const current = cart.restaurant

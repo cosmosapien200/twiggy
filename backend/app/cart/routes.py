@@ -4,7 +4,7 @@ from app.auth.dependencies import CurrentUser
 from app.cart import service
 from app.cart.schemas import AddItemInput, CartOutput, ChangeQuantityInput
 from app.core.dependencies import Session
-from app.core.types import RowId
+from app.core.types import CatalogId
 
 router = APIRouter(prefix="/cart", tags=["cart"])
 
@@ -30,11 +30,11 @@ async def add_item(data: AddItemInput, user: CurrentUser, session: Session) -> C
 
 @router.put("/items/{dish_id}")
 async def change_quantity(
-    dish_id: RowId, data: ChangeQuantityInput, user: CurrentUser, session: Session
+    dish_id: CatalogId, data: ChangeQuantityInput, user: CurrentUser, session: Session
 ) -> CartOutput:
     return await service.change_quantity(session, user.id, dish_id, data, allow_unsafe=True)
 
 
 @router.delete("/items/{dish_id}")
-async def remove_item(dish_id: RowId, user: CurrentUser, session: Session) -> CartOutput:
+async def remove_item(dish_id: CatalogId, user: CurrentUser, session: Session) -> CartOutput:
     return await service.remove_item(session, user.id, dish_id)

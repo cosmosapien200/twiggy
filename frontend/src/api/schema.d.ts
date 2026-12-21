@@ -324,7 +324,7 @@ export interface components {
         /** AddItemInput */
         AddItemInput: {
             /** Dish Id */
-            dish_id: number;
+            dish_id: string;
             /**
              * Quantity
              * @default 1
@@ -361,7 +361,7 @@ export interface components {
         /** CartItemOutput */
         CartItemOutput: {
             /** Dish Id */
-            dish_id: number;
+            dish_id: string;
             /** Name */
             name: string;
             /** Quantity */
@@ -386,7 +386,7 @@ export interface components {
         /** CartRestaurant */
         CartRestaurant: {
             /** Id */
-            id: number;
+            id: string;
             /** Name */
             name: string;
             /** Is Open */
@@ -411,7 +411,7 @@ export interface components {
         /** DishOutput */
         DishOutput: {
             /** Id */
-            id: number;
+            id: string;
             /** Name */
             name: string;
             /** Description */
@@ -466,7 +466,7 @@ export interface components {
         /** FoundDish */
         FoundDish: {
             /** Id */
-            id: number;
+            id: string;
             /** Name */
             name: string;
             /** Description */
@@ -521,7 +521,7 @@ export interface components {
         /** OrderLine */
         OrderLine: {
             /** Dish Id */
-            dish_id: number;
+            dish_id: string;
             /** Name */
             name: string;
             /** Quantity */
@@ -637,17 +637,28 @@ export interface components {
         /** RestaurantSummary */
         RestaurantSummary: {
             /** Id */
-            id: number;
+            id: string;
             /** Name */
             name: string;
             /** Description */
             description: string | null;
+            /** City */
+            city: string;
             /** Area */
             area: string | null;
+            /** Cuisine */
+            cuisine: string;
+            /** Price Band */
+            price_band: number | null;
             /** Rating */
             rating: number | null;
             /** Is Open */
             is_open: boolean;
+            /**
+             * Open Hours
+             * @description Indian time, such as "10:00-23:00". Only for display: is_open decides
+             */
+            open_hours: string | null;
             /** Distance Km */
             distance_km: number;
             /** Delivery Fee */
@@ -1029,7 +1040,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                restaurant_id: number;
+                restaurant_id: string;
             };
             cookie?: never;
         };
@@ -1133,7 +1144,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                dish_id: number;
+                dish_id: string;
             };
             cookie?: never;
         };
@@ -1168,7 +1179,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                dish_id: number;
+                dish_id: string;
             };
             cookie?: never;
         };

@@ -71,7 +71,7 @@ def test_every_problem_is_explained():
         ("Cashew curry", ["tree_nut"], True),  # listed, and this user can have it
         ("Curry with nuts", ["tree_nut"], True),  # "nuts" is explained by the list
         ("Curry with coconut milk", ["coconut"], True),  # not dairy
-        ("Curry with milk", ["coconut"], False),
+        ("Fish Fry", [], True),  # incomplete, but not about this user's allergen
         ("Eggless butternut cake", [], True),
         ("Safe for every allergy. Contains no peanuts.", [], False),
     ],

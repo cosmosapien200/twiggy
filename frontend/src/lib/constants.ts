@@ -9,7 +9,7 @@ export const OTHER_CITIES = [
 ]
 
 export const CUISINES = [
-  'North Indian', 'South Indian', 'Chinese', 'Italian', 'Mughlai', 'Fast Food', 'Healthy', 'Desserts',
+  'North Indian', 'South Indian', 'Biryani', 'Chinese', 'Street Food', 'Seafood', 'Healthy', 'Desserts',
 ]
 
 export const DIETS: Record<Diet, { label: string; hint: string }> = {

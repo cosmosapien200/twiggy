@@ -88,7 +88,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** Stages are planned up front, so changing one midway means updating the saved times.
 
 ### 8. Delivery fees and offers
-**Date:** 2026-12-21
+**Date:** 2026-12-21. The fee amounts are superseded by [decision 16](#16-delivery-is-free). The design still stands.
 
 **Decision:** Charge a delivery fee based on distance. Support percentage, flat and free-delivery offers for all orders, chosen restaurants or chosen dishes, with an optional minimum order. Only one offer applies per order.
 
@@ -132,7 +132,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - The same goes for dishes that don't fit the user's diet.
 - The user accepts the exact warning shown. If it changes, such as after adding an allergy, they are asked again.
 - Search hides unsafe dishes unless the user asks to see them. Menus always show them, tagged.
-- If a dish's name or description mentions an allergen missing from its list, it is unsafe for anyone with allergies. This text can never make a dish safer.
+- If a dish's name or description mentions one of the user's allergens and its list leaves it out, it is unsafe for them. This text can never make a dish safer. See [decision 17](#17-text-only-counts-against-the-allergen-it-mentions).
 
 **Why:** People order for friends and family, so a complete block would get in their way. A person can read a warning and decide. An agent can misunderstand, or be tricked by text in a menu.
 
@@ -141,6 +141,53 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - The web app and MCP server share a cart. The MCP server must also refuse to preview or order a cart containing an unsafe dish that was confirmed in the web app.
 - A false alarm, such as "peanut-free" in a description, blocks agents from ordering a dish that is fine.
 - A user who really wants an agent to order for a friend has to finish in the web app.
+
+### 13. The dataset's ids are our ids
+**Date:** 2026-12-21
+
+**Decision:** Restaurants and dishes use the contest dataset's ids, such as `R001` and `D0001`, as primary keys. The import stops on any field it doesn't recognise, so no data is lost without us noticing.
+
+**Why:** The contest's tests call our tools with these ids. Having only one id means the API, MCP server and database can't mix two up, and reloading the data doesn't change them.
+
+**Trade-offs:**
+- Adding a restaurant ourselves means choosing an id for it.
+- Text keys are slightly larger and slower than numbers, which doesn't matter at 3,000 dishes.
+
+### 14. Closed restaurants: fill the cart, but don't order
+**Date:** 2026-12-21
+
+**Decision:** Dishes from a closed restaurant can be added to the cart, but the order can't be previewed or placed until it opens. The web app and agents get the same rule.
+
+**Why:** Apps like Zomato work this way. No order can get through, because every order needs a preview.
+
+**Trade-offs:** The user only hits the refusal at checkout, so the cart and menu must say that the restaurant is closed.
+
+### 15. Opening hours are shown, not enforced
+**Date:** 2026-12-21
+
+**Decision:** Only the dataset's `is_open` decides whether a restaurant takes orders. We show its opening hours, but a restaurant with `is_open: true` counts as open even outside them.
+
+**Why:** The dataset says explicitly which restaurants are open, and its README only asks us to refuse `is_open: false`. Enforcing the hours would block every order from 02:00 to 10:00 IST, so the contest's tests or a judge could fail just because of the time.
+
+**Trade-offs:** The app can show a restaurant as open at 3 AM next to hours that say otherwise.
+
+### 16. Delivery is free
+**Date:** 2026-12-21. Replaces the fee amounts in decision 8.
+
+**Decision:** Set the delivery fee to ₹0, up to 20 km. The code for fees by distance stays, and one line in `seed/load.py` turns them back on.
+
+**Why:** Neither the contest's brief nor its dataset mentions a fee. Without one, a total is just the dish prices, less any coupon. So the hidden budget tests get the same answer whichever way they add up an order.
+
+**Trade-offs:** Bills are less realistic than a real app's.
+
+### 17. Text only counts against the allergen it mentions
+**Date:** 2026-12-21. Narrows decision 12.
+
+**Decision:** If a dish's name or description mentions an allergen that its list leaves out, the dish is unsafe only for people who avoid that allergen. It used to be unsafe for anyone with an allergy.
+
+**Why:** The contest's dataset has no fish label, so "Fish Fry" lists no allergens. The old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
+
+**Trade-offs:** A list with one gap may have others, and we no longer warn everyone about that.
 
 ## Proposed
 

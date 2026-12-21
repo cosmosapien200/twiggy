@@ -1,8 +1,8 @@
 """initial schema
 
-Revision ID: bf4964f4694e
+Revision ID: 7c1e5a90b2d4
 Revises:
-Create Date: 2026-12-21 09:22:43.729749
+Create Date: 2026-12-21 19:16:42.176233
 
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "bf4964f4694e"
+revision: str = "7c1e5a90b2d4"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -157,11 +157,7 @@ def upgrade() -> None:
         "carts",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column("offer_id", sa.Integer(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["offer_id"], ["offers.id"], name=op.f("fk_carts_offer_id"), ondelete="SET NULL"
-        ),
         sa.ForeignKeyConstraint(
             ["user_id"], ["users.id"], name=op.f("fk_carts_user_id"), ondelete="CASCADE"
         ),
@@ -239,12 +235,13 @@ def upgrade() -> None:
     )
     op.create_table(
         "restaurants",
-        sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("external_id", sa.Text(), nullable=False),
+        sa.Column("id", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("city", sa.Text(), nullable=False),
         sa.Column("area", sa.Text(), nullable=True),
+        sa.Column("cuisine", sa.Text(), nullable=False),
+        sa.Column("price_band", sa.SmallInteger(), nullable=True),
         sa.Column("latitude", sa.Double(), nullable=False),
         sa.Column("longitude", sa.Double(), nullable=False),
         sa.Column("rating", sa.Numeric(precision=2, scale=1), nullable=True),
@@ -261,20 +258,21 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "longitude BETWEEN -180 AND 180", name=op.f("ck_restaurants_longitude_range")
         ),
+        sa.CheckConstraint(
+            "price_band BETWEEN 1 AND 4", name=op.f("ck_restaurants_price_band_range")
+        ),
         sa.CheckConstraint("rating BETWEEN 0 AND 5", name=op.f("ck_restaurants_rating_range")),
         sa.ForeignKeyConstraint(["city"], ["cities.name"], name=op.f("fk_restaurants_city")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_restaurants")),
-        sa.UniqueConstraint("external_id", name=op.f("uq_restaurants_external_id")),
     )
     op.create_index(op.f("ix_restaurants_city"), "restaurants", ["city"], unique=False)
     op.create_table(
         "dishes",
-        sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("external_id", sa.Text(), nullable=False),
-        sa.Column("restaurant_id", sa.Integer(), nullable=False),
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("restaurant_id", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("cuisine", sa.Text(), nullable=False),
+        sa.Column("cuisine", sa.Text(), nullable=True),
         sa.Column(
             "food_type",
             sa.Enum(
@@ -307,15 +305,13 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_dishes")),
-        sa.UniqueConstraint("external_id", name=op.f("uq_dishes_external_id")),
     )
-    op.create_index(op.f("ix_dishes_cuisine"), "dishes", ["cuisine"], unique=False)
     op.create_index(op.f("ix_dishes_price_paise"), "dishes", ["price_paise"], unique=False)
     op.create_index(op.f("ix_dishes_restaurant_id"), "dishes", ["restaurant_id"], unique=False)
     op.create_table(
         "offer_restaurants",
         sa.Column("offer_id", sa.Integer(), nullable=False),
-        sa.Column("restaurant_id", sa.Integer(), nullable=False),
+        sa.Column("restaurant_id", sa.Text(), nullable=False),
         sa.ForeignKeyConstraint(
             ["offer_id"],
             ["offers.id"],
@@ -403,8 +399,9 @@ def upgrade() -> None:
     op.create_table(
         "cart_items",
         sa.Column("cart_id", sa.Uuid(), nullable=False),
-        sa.Column("dish_id", sa.Integer(), nullable=False),
+        sa.Column("dish_id", sa.Text(), nullable=False),
         sa.Column("quantity", sa.Integer(), nullable=False),
+        sa.Column("accepted_warning", sa.Text(), nullable=True),
         sa.CheckConstraint("quantity > 0", name=op.f("ck_cart_items_quantity_positive")),
         sa.ForeignKeyConstraint(
             ["cart_id"], ["carts.id"], name=op.f("fk_cart_items_cart_id"), ondelete="CASCADE"
@@ -416,7 +413,7 @@ def upgrade() -> None:
     )
     op.create_table(
         "dish_allergens",
-        sa.Column("dish_id", sa.Integer(), nullable=False),
+        sa.Column("dish_id", sa.Text(), nullable=False),
         sa.Column(
             "allergen",
             sa.Enum(
@@ -449,7 +446,7 @@ def upgrade() -> None:
     op.create_table(
         "offer_dishes",
         sa.Column("offer_id", sa.Integer(), nullable=False),
-        sa.Column("dish_id", sa.Integer(), nullable=False),
+        sa.Column("dish_id", sa.Text(), nullable=False),
         sa.ForeignKeyConstraint(
             ["dish_id"], ["dishes.id"], name=op.f("fk_offer_dishes_dish_id"), ondelete="CASCADE"
         ),
@@ -462,10 +459,11 @@ def upgrade() -> None:
     op.create_table(
         "order_preview_items",
         sa.Column("preview_id", sa.Uuid(), nullable=False),
-        sa.Column("dish_id", sa.Integer(), nullable=False),
+        sa.Column("dish_id", sa.Text(), nullable=False),
         sa.Column("dish_name", sa.Text(), nullable=False),
         sa.Column("unit_price_paise", sa.Integer(), nullable=False),
         sa.Column("quantity", sa.Integer(), nullable=False),
+        sa.Column("warning", sa.Text(), nullable=True),
         sa.CheckConstraint("quantity > 0", name=op.f("ck_order_preview_items_quantity_positive")),
         sa.CheckConstraint(
             "unit_price_paise > 0", name=op.f("ck_order_preview_items_price_positive")
@@ -525,7 +523,6 @@ def downgrade() -> None:
     op.drop_table("offer_restaurants")
     op.drop_index(op.f("ix_dishes_restaurant_id"), table_name="dishes")
     op.drop_index(op.f("ix_dishes_price_paise"), table_name="dishes")
-    op.drop_index(op.f("ix_dishes_cuisine"), table_name="dishes")
     op.drop_table("dishes")
     op.drop_index(op.f("ix_restaurants_city"), table_name="restaurants")
     op.drop_table("restaurants")

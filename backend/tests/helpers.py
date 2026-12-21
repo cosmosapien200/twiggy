@@ -24,12 +24,13 @@ async def sign_up(client: AsyncClient, email: str = "asha@example.com", **profil
 BENGALURU = (12.9716, 77.5946)  # where users without coordinates are
 
 
-def make_restaurant(external_id: str = "r1", **overrides) -> Restaurant:
+def make_restaurant(restaurant_id: str = "r1", **overrides) -> Restaurant:
     """A restaurant at the city centre, so it is 0 km from users without coordinates."""
     values = {
-        "external_id": external_id,
-        "name": f"Restaurant {external_id}",
+        "id": restaurant_id,
+        "name": f"Restaurant {restaurant_id}",
         "city": "Bengaluru",
+        "cuisine": "North Indian",
         "latitude": BENGALURU[0],
         "longitude": BENGALURU[1],
         "rating": 4.0,
@@ -37,12 +38,11 @@ def make_restaurant(external_id: str = "r1", **overrides) -> Restaurant:
     return Restaurant(**values | overrides)
 
 
-def make_dish(external_id: str = "d1", contains: tuple[str, ...] = (), **overrides) -> Dish:
+def make_dish(dish_id: str = "d1", contains: tuple[str, ...] = (), **overrides) -> Dish:
     """A safe vegetarian dish for ₹200 that takes 15 minutes."""
     values = {
-        "external_id": external_id,
-        "name": f"Dish {external_id}",
-        "cuisine": "North Indian",
+        "id": dish_id,
+        "name": f"Dish {dish_id}",
         "food_type": "veg",
         "allergens_known": True,
         "allergens": [DishAllergen(allergen=Allergen(label)) for label in contains],

@@ -45,18 +45,24 @@ class SearchInput(BaseModel):
 
 
 class RestaurantSummary(BaseModel):
-    id: int
+    id: str
     name: str
     description: str | None
+    city: str
     area: str | None
+    cuisine: str
+    price_band: int | None  # 1 is cheapest, 4 is priciest
     rating: float | None
-    is_open: bool
+    is_open: bool  # if false, it takes no orders
+    open_hours: str | None = Field(
+        description='Indian time, such as "10:00-23:00". Only for display: is_open decides'
+    )
     distance_km: float
     delivery_fee: float | None  # rupees; null means too far to deliver
 
 
 class DishOutput(BaseModel):
-    id: int
+    id: str
     name: str
     description: str | None
     cuisine: str

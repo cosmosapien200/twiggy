@@ -28,7 +28,7 @@ class Delivery:
 
 @dataclass(frozen=True)
 class Line:
-    dish_id: int
+    dish_id: str
     unit_price_paise: int
     quantity: int
 
@@ -42,8 +42,8 @@ class OfferRule:
     """An offer with the restaurants or dishes it is limited to."""
 
     offer: Offer
-    restaurant_ids: frozenset[int]
-    dish_ids: frozenset[int]
+    restaurant_ids: frozenset[str]
+    dish_ids: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -92,7 +92,7 @@ async def get_offer_titles(session: AsyncSession, ids: Collection[int]) -> dict[
 
 
 def make_bill(
-    lines: Sequence[Line], restaurant_id: int, fee_paise: int, rules: Sequence[OfferRule]
+    lines: Sequence[Line], restaurant_id: str, fee_paise: int, rules: Sequence[OfferRule]
 ) -> Bill:
     """Work out the bill, using whichever offer saves the most."""
     best: OfferRule | None = None
@@ -110,7 +110,7 @@ def make_bill(
     )
 
 
-def why_not_applicable(rule: OfferRule, lines: Sequence[Line], restaurant_id: int) -> str | None:
+def why_not_applicable(rule: OfferRule, lines: Sequence[Line], restaurant_id: str) -> str | None:
     offer = rule.offer
     if offer.scope == OfferScope.RESTAURANTS and restaurant_id not in rule.restaurant_ids:
         return "It isn't valid at this restaurant"

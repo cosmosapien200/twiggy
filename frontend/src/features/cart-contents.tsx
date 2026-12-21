@@ -23,12 +23,12 @@ export function CartLines({ cart }: { cart: Cart }) {
         setTimeout(() => document.activeElement === document.body && list.current?.focus(), 400)
       }
     >
-      {cart.items.map((item) => <CartLine key={item.dish_id} item={item} isOpen={cart.restaurant?.is_open ?? false} />)}
+      {cart.items.map((item) => <CartLine key={item.dish_id} item={item} />)}
     </ul>
   )
 }
 
-function CartLine({ item, isOpen }: { item: CartItem; isOpen: boolean }) {
+function CartLine({ item }: { item: CartItem }) {
   const { confirmAgain, remove } = useCartActions()
   const warning = item.unsafe_reason
   return (
@@ -55,7 +55,7 @@ function CartLine({ item, isOpen }: { item: CartItem; isOpen: boolean }) {
         </div>
       ) : (
         <div className="mt-2.5">
-          <Stepper dishId={item.dish_id} name={item.name} quantity={item.quantity} canIncrease={isOpen} />
+          <Stepper dishId={item.dish_id} name={item.name} quantity={item.quantity} />
         </div>
       )}
     </li>

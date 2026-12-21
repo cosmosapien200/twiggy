@@ -28,7 +28,7 @@ class CartItem(Base):
     cart_id: Mapped[UUID] = mapped_column(
         ForeignKey("carts.id", ondelete="CASCADE"), primary_key=True
     )
-    dish_id: Mapped[int] = mapped_column(
+    dish_id: Mapped[str] = mapped_column(
         ForeignKey("dishes.id", ondelete="CASCADE"), primary_key=True
     )
     quantity: Mapped[int]

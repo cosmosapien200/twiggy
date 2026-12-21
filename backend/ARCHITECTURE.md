@@ -21,7 +21,7 @@ backend/
     search/        # finding dishes, menus, ETA
     cart/
     orders/        # preview, confirmation, placing, status simulator
-  seed/            # synthetic data and the importer
+  seed/            # the dataset importer and stand-in data
   migrations/
   tests/           # same folders as app/
 ```
@@ -62,7 +62,7 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 | `auth` | `users`, `auth_tokens` | Users are registered, guest or eval. Only token hashes are stored. |
 | `profile` | `profiles`, `profile_allergens` | One profile per user. No coordinates means use the city centre |
 | `locations` | `cities` | The initial migration adds a starting set |
-| `catalog` | `restaurants`, `dishes`, `dish_allergens` | Names and descriptions are untrusted text |
+| `catalog` | `restaurants`, `dishes`, `dish_allergens` | Ids are the dataset's, such as `R001` and `D0001`. Names and descriptions are untrusted text |
 | `pricing` | `delivery_fee_tiers`, `offers`, `offer_restaurants`, `offer_dishes` | See below |
 | `cart` | `carts`, `cart_items` | One cart per user, from one restaurant at a time |
 | `orders` | `order_previews`, `order_preview_items`, `orders` | A preview's id is the confirmation id. An order is a confirmed preview |
@@ -81,7 +81,7 @@ The tables follow third normal form (3NF): each fact is stored once, and anythin
 | Item total and final total | Preview items, delivery fee and discount |
 | Order items, bill and address | The confirmed preview |
 | A cart's restaurant | Its dishes |
-| A restaurant's cuisines | Its dishes |
+| A dish's cuisine | Its restaurant, unless the dish has its own |
 
 Two things look repeated on purpose:
 
@@ -92,7 +92,7 @@ Two things look repeated on purpose:
 
 Bill: `total = items + delivery fee - discount`.
 
-- **Delivery fee** depends on distance. The smallest tier that covers the trip applies.
+- **Delivery fee** depends on distance. The smallest tier that covers the trip applies. The seed data has one tier: free, up to 20 km.
 - **Discount types:** a percentage (with an optional cap), a flat amount, or free delivery.
 - **Scope:** all orders, chosen restaurants or chosen dishes. A dish offer only discounts those dishes.
 - **Conditions:** minimum order, start and end dates, and uses per user. The minimum is compared with the whole cart's item total, before discounts and delivery.
@@ -105,15 +105,15 @@ Bill: `total = items + delivery fee - discount`.
 
 ### Search
 
-- The database applies the simple filters. Safety, opening hours, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
+- The database applies the simple filters. Safety, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
 - **ETA** = prep time + travel time. Travel is the straight-line distance plus 30%, at 20 km/h. For a cart, the slowest dish's prep time counts.
 - `max_total` is for one portion, including delivery and automatic offers.
 - Unsafe dishes are left out unless the web app asks for them with `include_unsafe`. A menu always shows them, with the reason.
 
 ### From cart to order
 
-1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant, open now and close enough.
-2. **Preview:** the same check runs again. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
+1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant and close enough. The restaurant may be closed, so people can fill a cart before it opens. Only `is_open` decides that. Opening hours are just shown.
+2. **Preview:** the same check runs again, and the restaurant must be open. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
 3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed. The address and delivery fee must also still match the preview.
 
 Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice. `tests/test_simultaneous_requests.py` checks this using separate database connections.
@@ -126,7 +126,7 @@ If a dish's price changes after the preview, the user pays the price they confir
 
 ### Unsafe dishes
 
-A dish is unsafe if it doesn't fit the user's diet, contains one of their allergens, or might. `why_unsafe` in `safety/rules.py` decides, and lists every reason.
+A dish is unsafe if it doesn't fit the user's diet, contains one of their allergens, or might. `why_unsafe` in `safety/rules.py` decides, and lists every reason. A dish might contain an allergen if its name or description mentions one that its list leaves out.
 
 - **Web app:** adding an unsafe dish fails with the `warning`. If the user accepts it, the web app sends the same text back in `accept_warning`, and it is saved in `cart_items.accepted_warning`. Every later check compares it with the current warning, so a new allergy needs a new confirmation. The order keeps the warning too.
 - **Agents:** service functions refuse unsafe dishes unless called with `allow_unsafe=True`. Only the web app's routes do that. The MCP server must never pass it. Without it, dishes the user accepted in the web app are refused too, because both share one cart.

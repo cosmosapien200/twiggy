@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query
 
 from app.auth.dependencies import CurrentUser
 from app.core.dependencies import Session
-from app.core.types import RowId
+from app.core.types import CatalogId
 from app.search import service
 from app.search.schemas import MenuOutput, SearchInput, SearchOutput
 
@@ -19,5 +19,5 @@ async def search_restaurants(
 
 
 @router.get("/{restaurant_id}/menu")
-async def read_menu(restaurant_id: RowId, user: CurrentUser, session: Session) -> MenuOutput:
+async def read_menu(restaurant_id: CatalogId, user: CurrentUser, session: Session) -> MenuOutput:
     return await service.get_menu(session, user.id, restaurant_id)

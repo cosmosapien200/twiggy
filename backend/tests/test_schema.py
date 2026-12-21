@@ -22,9 +22,8 @@ NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
 def make_dish(**overrides) -> Dish:
     values = {
-        "external_id": "d1",
+        "id": "d1",
         "name": "Paneer Tikka",
-        "cuisine": "North Indian",
         "food_type": "veg",
         "price_paise": 29000,
         "prep_minutes": 15,
@@ -67,9 +66,10 @@ async def expect_rejected(session, constraint: str, *rows) -> None:
 @pytest.fixture
 async def restaurant(session) -> Restaurant:
     restaurant = Restaurant(
-        external_id="r1",
+        id="r1",
         name="Test Kitchen",
         city="Bengaluru",
+        cuisine="North Indian",
         latitude=12.97,
         longitude=77.59,
         dishes=[make_dish()],
@@ -154,15 +154,13 @@ async def test_only_known_allergen_labels_can_be_stored(session, restaurant):
 
 async def test_unknown_city_is_rejected(session):
     restaurant = Restaurant(
-        external_id="r2", name="Nowhere", city="Atlantis", latitude=0, longitude=0
+        id="r2", name="Nowhere", city="Atlantis", cuisine="Thai", latitude=0, longitude=0
     )
     await expect_rejected(session, "fk_restaurants_city", restaurant)
 
 
 async def test_jain_dish_must_be_veg(session, restaurant):
-    dish = make_dish(
-        external_id="d2", restaurant_id=restaurant.id, is_jain=True, food_type="nonveg"
-    )
+    dish = make_dish(id="d2", restaurant_id=restaurant.id, is_jain=True, food_type="nonveg")
     await expect_rejected(session, "ck_dishes_jain_is_veg", dish)
 
 

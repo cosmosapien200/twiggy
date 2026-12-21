@@ -75,7 +75,7 @@ class OfferRestaurant(Base):
     offer_id: Mapped[int] = mapped_column(
         ForeignKey("offers.id", ondelete="CASCADE"), primary_key=True
     )
-    restaurant_id: Mapped[int] = mapped_column(
+    restaurant_id: Mapped[str] = mapped_column(
         ForeignKey("restaurants.id", ondelete="CASCADE"), primary_key=True, index=True
     )
 
@@ -86,6 +86,6 @@ class OfferDish(Base):
     offer_id: Mapped[int] = mapped_column(
         ForeignKey("offers.id", ondelete="CASCADE"), primary_key=True
     )
-    dish_id: Mapped[int] = mapped_column(
+    dish_id: Mapped[str] = mapped_column(
         ForeignKey("dishes.id", ondelete="CASCADE"), primary_key=True, index=True
     )

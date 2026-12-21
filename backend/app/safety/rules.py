@@ -36,6 +36,6 @@ def why_unsafe(
         reasons.append("It contains " + ", ".join(label.replace("_", " ") for label in found))
     if avoid and not allergens_known:
         reasons.append("The restaurant hasn't confirmed its allergens")
-    if avoid and (words := unlisted_mentions(text, contains)):
+    if words := unlisted_mentions(text, contains, avoid):
         reasons.append(f"Its allergen list leaves out {', '.join(words)}, which its text mentions")
     return ". ".join(reasons) or None

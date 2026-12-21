@@ -29,7 +29,7 @@ class UnsafeDishError(AppError):
     The web app shows the warning, and sends it back if the user accepts it.
     """
 
-    def __init__(self, message: str, *, dish_id: int, warning: str) -> None:
+    def __init__(self, message: str, *, dish_id: str, warning: str) -> None:
         super().__init__(message)
         self.dish_id = dish_id
         self.warning = warning

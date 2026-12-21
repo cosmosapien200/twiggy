@@ -26,10 +26,7 @@ You need [uv](https://docs.astral.sh/uv/) and Docker. Run these from `backend/`:
 ```bash
 uv sync                       # create .venv and install dependencies
 cp .env.example .env          # local settings
-scripts/db.sh start           # start Postgres and create both databases
-uv run alembic upgrade head   # create the tables
-uv run python -m seed.generate   # write stand-in data to data/synthetic/
-uv run python -m seed.load       # load it into the database
+scripts/db.sh setup           # start Postgres, create the tables and load the dataset
 ```
 
 Then start the API:
@@ -42,9 +39,22 @@ Interactive API docs are at http://localhost:8000/docs. To call every endpoint f
 
 ## Data
 
-We don't have the contest's dataset yet, so `seed/generate.py` makes a stand-in: 120 restaurants and 3,000 dishes in six cities. It is synthetic, and always the same. Some rows are traps on purpose: unknown allergens, closed restaurants and descriptions with hidden instructions.
+The contest's dataset is in [`data/twiggy_genie_v1/`](../data/twiggy_genie_v1/README.md): 120 restaurants, 3,000 dishes and 40 sample requests. The setup loads it.
 
-`seed/load.py` is the only code that knows the file format, so it is what changes when the real files arrive. It stops on any value it doesn't recognise. To reload, add `--replace`, which also **deletes all carts and orders**.
+- **Ids are kept as they are** (`R001`, `D0001`), because the contest's tests use them. They are our primary keys.
+- **Nothing is dropped.** The import stops on any field or value it doesn't recognise.
+- **To load it again**, run `uv run python -m seed.load --replace`. This also **deletes all carts and orders**.
+- **Delivery fees and offers** aren't in the dataset. Ours are at the top of `seed/load.py`. Delivery is free.
+- **For a hosted database**, set `DATABASE_URL` and run `uv run alembic upgrade head`, then `uv run python -m seed.load`.
+
+There is also stand-in data in the same format, which the tests use. To load it instead:
+
+```bash
+uv run python -m seed.generate                 # writes data/synthetic/
+uv run python -m seed.load ../data/synthetic --replace
+```
+
+It is always the same, and has traps the real files don't, such as dishes with unknown allergens.
 
 ## API
 
@@ -93,6 +103,7 @@ It returns `{"token": "..."}`. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`
 | Check the structure rules | `uv run lint-imports` |
 | Create a migration after changing models | `uv run alembic revision --autogenerate -m "what changed"` |
 | Apply migrations | `uv run alembic upgrade head` |
+| Start Postgres again | `scripts/db.sh start` |
 | Stop Postgres (data is kept) | `scripts/db.sh stop` |
 
 Read every generated migration before applying it. Alembic doesn't notice changes to CHECK constraints, so add those by hand.
