@@ -4,11 +4,14 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.core.db import get_session
+from app.main import api
 
 PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
@@ -30,14 +33,37 @@ def database_url() -> str:
 
 
 @pytest.fixture
-async def session(database_url: str) -> AsyncIterator[AsyncSession]:
-    """A session whose changes are undone after each test."""
+async def connection(database_url: str) -> AsyncIterator[AsyncConnection]:
+    """A connection whose changes are all undone after the test."""
     engine = create_async_engine(database_url, poolclass=NullPool)
     async with engine.connect() as connection:
         transaction = await connection.begin()
-        async with AsyncSession(
-            connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        ) as session:
-            yield session
+        yield connection
         await transaction.rollback()
     await engine.dispose()
+
+
+def open_session(connection: AsyncConnection) -> AsyncSession:
+    return AsyncSession(
+        connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
+
+
+@pytest.fixture
+async def session(connection: AsyncConnection) -> AsyncIterator[AsyncSession]:
+    async with open_session(connection) as session:
+        yield session
+
+
+@pytest.fixture
+async def client(connection: AsyncConnection) -> AsyncIterator[AsyncClient]:
+    """Calls the API. Each request gets its own session, as in the real app."""
+
+    async def get_test_session() -> AsyncIterator[AsyncSession]:
+        async with open_session(connection) as session:
+            yield session
+
+    api.dependency_overrides[get_session] = get_test_session
+    async with AsyncClient(transport=ASGITransport(api), base_url="http://test") as client:
+        yield client
+    api.dependency_overrides.clear()

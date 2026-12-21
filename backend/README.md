@@ -30,7 +30,39 @@ scripts/db.sh start           # start Postgres and create both databases
 uv run alembic upgrade head   # create the tables
 ```
 
-There is no API to run yet, only the database schema.
+Then start the API:
+
+```bash
+uv run uvicorn app.main:api --reload
+```
+
+Interactive API docs are at http://localhost:8000/docs.
+
+## API
+
+| Method and path | Login | What it does |
+|---|---|---|
+| `POST /api/auth/signup` | No | Create an account and profile, and return a token |
+| `POST /api/auth/login` | No | Return a new token |
+| `POST /api/auth/guest` | No | Create a throwaway user for the demo |
+| `POST /api/eval/token` | No | Create a fresh user for automated tests |
+| `GET /api/health` | No | Check that the server is up |
+| `GET /api/auth/me` | Yes | Show the current user |
+| `POST /api/auth/logout` | Yes | Revoke the token used for this request |
+| `GET /api/profile` | Yes | Show the profile |
+| `PUT /api/profile` | Yes | Replace the whole profile |
+
+Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. Budgets are in whole rupees.
+
+### Get a test token
+
+```bash
+curl -X POST http://localhost:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+```
+
+It returns `{"token": "..."}`. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. Common names such as "peanuts", "milk" or "Bangalore" are understood. Unknown allergens and cities are rejected, never ignored.
 
 ## Everyday commands
 

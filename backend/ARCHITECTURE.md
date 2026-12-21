@@ -37,6 +37,16 @@ A feature leaves out any file it doesn't need.
 
 A request goes from route to service to database.
 
+Services raise the errors in `core/errors.py`, and `main.py` turns them into HTTP responses.
+
+## Login
+
+- Tokens are random and last 30 days. The database stores only their SHA-256 hashes.
+- `auth.service.authenticate` turns a token into a user. The MCP server will use it too.
+- `main.py` has a `public` and a `private` router. Everything on `private` needs a valid token.
+- Every user gets a profile when they are created, so diet and allergens are always known.
+- Unknown allergen labels are rejected, because ignoring one could be dangerous. Vague ones such as "nuts" cover everything they could mean.
+
 ## Database models
 
 Each feature defines its own tables in its `models.py`, using the shared `Base` class from `core/`. `app/models.py` defines no tables; it only imports them all.
@@ -101,4 +111,4 @@ These tables hold the settings. The code that applies them comes with M2.
 | 6 | Service functions for private data take a `user_id`, and their queries filter by it. | Tests |
 | 7 | Diet and allergen rules exist only in `safety/`. | Review |
 
-The import-linter checks are set up in `pyproject.toml`. The tests for rules 5 and 6 come with the first routes.
+The import-linter checks are set up in `pyproject.toml`. A test calls every route without a token, so making one public means adding it to that test's list.
