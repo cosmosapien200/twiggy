@@ -182,6 +182,36 @@ async def test_new_allergy_after_the_preview_blocks_the_order(client, session):
     assert await orders_of(client, user) == []
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"address": "12 MG Road"},
+        {"city": "Pune", "latitude": 12.9716, "longitude": 77.5946},  # same spot, other city
+        {"latitude": 13.0, "longitude": 77.5946},  # 4 km away, which costs more
+    ],
+)
+async def test_new_delivery_details_after_the_preview_block_the_order(client, user, change):
+    confirmation_id = (await preview(client, user)).json()["confirmation_id"]
+    profile = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | change
+    response = await client.put("/api/profile", json=profile, headers=user)
+    assert response.status_code == 200, response.text
+    response = await place(client, user, confirmation_id)
+    assert response.status_code == 409
+    assert "address" in response.json()["detail"]
+
+    order = await confirm(client, user)  # a new preview works
+    assert order["delivery_address"] == ", ".join(
+        part for part in (profile.get("address"), profile["city"]) if part
+    )
+
+
+async def test_other_profile_changes_do_not_block_the_order(client, user):
+    confirmation_id = (await preview(client, user)).json()["confirmation_id"]
+    profile = {"diet": "veg", "allergens": ["soy"], "city": "Bengaluru", "default_budget": 100}
+    await client.put("/api/profile", json=profile, headers=user)
+    assert (await place(client, user, confirmation_id)).status_code == 201
+
+
 async def test_later_price_changes_do_not_alter_an_order(client, session, restaurant, user):
     order = await confirm(client, user)
     restaurant.dishes[0].price_paise = 99900

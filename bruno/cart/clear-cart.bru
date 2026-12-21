@@ -1,0 +1,19 @@
+meta {
+  name: Clear cart
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/api/cart
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Empties the cart and returns the now-empty cart.
+}

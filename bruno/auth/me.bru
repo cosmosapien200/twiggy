@@ -1,0 +1,20 @@
+meta {
+  name: Current user
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Shows the current user (id, kind, email).
+  Requires the token variable to be set by an auth request first.
+}

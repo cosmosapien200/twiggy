@@ -1,0 +1,28 @@
+meta {
+  name: Add item
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/cart/items
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "dish_id": {{dishId}},
+    "quantity": 1
+  }
+}
+
+docs {
+  Private. Adds a dish, or more of one already in the cart.
+  Uses the dishId saved by "Search restaurants" - run search first.
+  quantity must be 1-20. The cart holds one restaurant at a time.
+}

@@ -1,0 +1,20 @@
+meta {
+  name: Get cart
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/cart
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Shows the current cart: restaurant, items and item total (before
+  delivery and offers). restaurant is null when the cart is empty.
+}

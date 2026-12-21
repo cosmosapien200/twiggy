@@ -1,0 +1,32 @@
+meta {
+  name: Create guest user
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/auth/guest
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Bengaluru"
+    }
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.token) {
+    bru.setEnvVar("token", res.body.token);
+  }
+}
+
+docs {
+  Public. Returns 201 with a token for a throwaway user, saved to the token variable.
+  Lets a visitor try the demo without signing up.
+}

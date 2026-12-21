@@ -1,0 +1,16 @@
+meta {
+  name: Health check
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/health
+  body: none
+  auth: none
+}
+
+docs {
+  Public. Confirms the server is up. Does not touch the database, so it never wakes Neon.
+  Expected response: {"status": "ok"}
+}

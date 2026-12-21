@@ -1,0 +1,20 @@
+meta {
+  name: Remove item
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}/api/cart/items/{{dishId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Removes a dish from the cart.
+  Uses the dishId saved by "Search restaurants".
+}

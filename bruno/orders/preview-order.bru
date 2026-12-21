@@ -1,0 +1,31 @@
+meta {
+  name: Preview order
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/orders/preview
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {}
+}
+
+script:post-response {
+  if (res.body && res.body.confirmation_id) {
+    bru.setVar("confirmationId", res.body.confirmation_id);
+  }
+}
+
+docs {
+  Private. Shows the final bill and returns a confirmation id, saved for "Place order".
+  Add a dish to the cart first. The confirmation id lasts 10 minutes.
+  To use a coupon, send {"coupon_code": "TWIGGY50"} instead of an empty body.
+}

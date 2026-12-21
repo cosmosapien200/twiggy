@@ -1,0 +1,20 @@
+meta {
+  name: Get menu
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/restaurants/{{restaurantId}}/menu
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Shows a restaurant's full menu, marking unsafe dishes with unsafe_reason
+  so the user can see why. Run "Search restaurants" first - it saves restaurantId.
+}

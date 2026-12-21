@@ -1,0 +1,26 @@
+meta {
+  name: Change quantity
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/api/cart/items/{{dishId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "quantity": 2
+  }
+}
+
+docs {
+  Private. Sets the quantity of a dish already in the cart.
+  Uses the dishId saved by "Search restaurants". quantity must be 1-20.
+}

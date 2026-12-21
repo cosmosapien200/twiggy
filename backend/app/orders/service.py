@@ -92,6 +92,12 @@ async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: UUI
     cart = await lock_checked_cart(session, user_id)
     if cart.version != preview.cart_version:
         raise ConflictError("Your cart has changed. Preview the order again")
+    # The order uses the preview's address and fee, so they must still be right.
+    if (cart.customer.address, cart.fee_paise) != (
+        preview.delivery_address,
+        preview.delivery_fee_paise,
+    ):
+        raise ConflictError("Your delivery address or fee has changed. Preview the order again")
 
     order = Order(user_id=user_id, preview_id=preview.id, **plan_stages(now))
     session.add(order)

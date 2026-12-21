@@ -70,7 +70,7 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 - **Money** is stored in paise as whole numbers, in columns ending in `_paise`.
 - **Allergens** can only be labels from `Allergen` in `safety/types.py`, so "peanut" and "peanuts" can't both exist. If a dish's `allergens_known` is false, its list may be incomplete, which is unsafe for anyone with allergies.
 - **Order status** isn't a column. It is worked out from the stage times saved when the order is placed.
-- **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry and that the cart hasn't changed, using `cart_version`.
+- **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry, that the cart hasn't changed (using `cart_version`), and that the address and fee still match.
 
 ### Normalisation
 
@@ -114,11 +114,11 @@ Bill: `total = items + delivery fee - discount`.
 
 1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant, open now and close enough.
 2. **Preview:** the same check runs again. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
-3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed.
+3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed. The address and delivery fee must also still match the preview.
 
-Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice.
+Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice. `tests/test_simultaneous_requests.py` checks this using separate database connections.
 
-If a price changes after the preview, the user pays the price they confirmed.
+If a dish's price changes after the preview, the user pays the price they confirmed.
 
 ### Order simulator
 

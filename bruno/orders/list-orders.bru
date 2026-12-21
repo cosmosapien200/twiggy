@@ -1,0 +1,26 @@
+meta {
+  name: List orders
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/orders
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:post-response {
+  if (Array.isArray(res.body) && res.body.length > 0) {
+    bru.setVar("orderId", res.body[0].id);
+  }
+}
+
+docs {
+  Private. Lists the latest 20 orders, newest first.
+  Saves the newest order's id for track/cancel, replacing any saved before.
+}
