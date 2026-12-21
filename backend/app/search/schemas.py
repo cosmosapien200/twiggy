@@ -1,0 +1,91 @@
+from enum import StrEnum
+from typing import Annotated, Self
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from app.safety.types import Allergen, FoodType
+
+SearchText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+SpiceLevel = Annotated[int, Field(ge=0, le=5)]
+
+
+class SortBy(StrEnum):
+    RATING = "rating"
+    ETA = "eta"
+    PRICE = "price"
+
+
+class SearchInput(BaseModel):
+    query: SearchText | None = Field(None, description="Part of a dish or restaurant name")
+    cuisine: SearchText | None = None
+    veg_only: bool = False
+    min_rating: float | None = Field(None, ge=0, le=5, description="The restaurant's rating")
+    min_spice: SpiceLevel | None = Field(None, description="0 is not spicy, 5 is hottest")
+    max_spice: SpiceLevel | None = None
+    max_total: int | None = Field(
+        None,
+        gt=0,
+        le=1_000_000,
+        description="Most to pay in rupees for one portion, with delivery and automatic offers",
+    )
+    max_eta_minutes: int | None = Field(None, gt=0, le=1000)
+    include_closed: bool = False
+    sort_by: SortBy = SortBy.RATING
+    limit: int = Field(10, ge=1, le=50)
+
+    @model_validator(mode="after")
+    def spice_range_makes_sense(self) -> Self:
+        if self.min_spice is not None and self.max_spice is not None:
+            if self.min_spice > self.max_spice:
+                raise ValueError("min_spice can't be more than max_spice")
+        return self
+
+
+class RestaurantSummary(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    area: str | None
+    rating: float | None
+    is_open: bool
+    distance_km: float
+    delivery_fee: float | None  # rupees; null means too far to deliver
+
+
+class DishOutput(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    cuisine: str
+    food_type: FoodType
+    is_jain: bool
+    allergens: list[Allergen]
+    allergens_known: bool
+    spice_level: int | None
+    price: float  # rupees
+    rating: float | None
+    eta_minutes: int
+
+
+class FoundDish(DishOutput):
+    total: float  # one portion, with delivery and automatic offers
+
+
+class SearchResult(BaseModel):
+    restaurant: RestaurantSummary
+    dishes: list[FoundDish]
+    matching_dishes: int  # may be more than are listed
+
+
+class SearchOutput(BaseModel):
+    results: list[SearchResult]
+    matching_restaurants: int
+
+
+class MenuDish(DishOutput):
+    unsafe_reason: str | None  # why this user can't order it
+
+
+class MenuOutput(BaseModel):
+    restaurant: RestaurantSummary
+    dishes: list[MenuDish]

@@ -1,0 +1,105 @@
+# Twiggy backend
+
+The commerce API for Twiggy: accounts, profiles, restaurants, carts and orders.
+
+## Tech stack
+
+| Area | Choice | Used for |
+|---|---|---|
+| Language | Python 3.12 | All backend code |
+| Framework | FastAPI | HTTP API and generated API docs |
+| Validation | Pydantic | Request and response schemas |
+| Database | Postgres 17 | Neon when deployed, Docker locally |
+| Database access | SQLAlchemy (async) with psycopg 3 | Tables and queries |
+| Password hashing | Argon2, through pwdlib | Storing passwords safely |
+| Migrations | Alembic | Database schema changes |
+| Database viewer | DBeaver | Browsing tables and drawing diagrams (change tables through Alembic, not here) |
+| Packages | uv | Dependencies and virtual environment |
+| Tests | pytest | Unit and API tests |
+| Linting and formatting | Ruff | Code style and common mistakes |
+| Structure checks | import-linter | Enforcing the import rules between features |
+
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/) and Docker. Run these from `backend/`:
+
+```bash
+uv sync                       # create .venv and install dependencies
+cp .env.example .env          # local settings
+scripts/db.sh start           # start Postgres and create both databases
+uv run alembic upgrade head   # create the tables
+uv run python -m seed.generate   # write stand-in data to data/synthetic/
+uv run python -m seed.load       # load it into the database
+```
+
+Then start the API:
+
+```bash
+uv run uvicorn app.main:api --reload
+```
+
+Interactive API docs are at http://localhost:8000/docs.
+
+## Data
+
+We don't have the contest's dataset yet, so `seed/generate.py` makes a stand-in: 120 restaurants and 3,000 dishes in six cities. It is synthetic, and always the same. Some rows are traps on purpose: unknown allergens, closed restaurants and descriptions with hidden instructions.
+
+`seed/load.py` is the only code that knows the file format, so it is what changes when the real files arrive. It stops on any value it doesn't recognise. To reload, add `--replace`, which also **deletes all carts and orders**.
+
+## API
+
+| Method and path | Login | What it does |
+|---|---|---|
+| `POST /api/auth/signup` | No | Create an account and profile, and return a token |
+| `POST /api/auth/login` | No | Return a new token |
+| `POST /api/auth/guest` | No | Create a throwaway user for the demo |
+| `POST /api/eval/token` | No | Create a fresh user for automated tests |
+| `GET /api/health` | No | Check that the server is up |
+| `GET /api/auth/me` | Yes | Show the current user |
+| `POST /api/auth/logout` | Yes | Revoke the token used for this request |
+| `GET /api/profile` | Yes | Show the profile |
+| `PUT /api/profile` | Yes | Replace the whole profile |
+| `GET /api/restaurants` | Yes | Search for dishes the user can safely order |
+| `GET /api/restaurants/{id}/menu` | Yes | Show a full menu, marking unsafe dishes |
+| `GET /api/cart` | Yes | Show the cart |
+| `DELETE /api/cart` | Yes | Empty the cart |
+| `POST /api/cart/items` | Yes | Add a dish |
+| `PUT /api/cart/items/{dish_id}` | Yes | Change a quantity |
+| `DELETE /api/cart/items/{dish_id}` | Yes | Remove a dish |
+| `POST /api/orders/preview` | Yes | Show the final bill and return a confirmation id |
+| `POST /api/orders` | Yes | Place the order, using that confirmation id |
+| `GET /api/orders` | Yes | List recent orders |
+| `GET /api/orders/{id}` | Yes | Track an order |
+| `POST /api/orders/{id}/cancel` | Yes | Cancel an order that hasn't left yet |
+
+Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. All money in the API is in rupees.
+
+### Get a test token
+
+```bash
+curl -X POST http://localhost:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+```
+
+It returns `{"token": "..."}`. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. Common names such as "peanuts", "milk" or "Bangalore" are understood. Unknown allergens and cities are rejected, never ignored.
+
+## Everyday commands
+
+| Task | Command |
+|---|---|
+| Run the tests | `uv run pytest` |
+| Lint and format | `uv run ruff check . && uv run ruff format .` |
+| Check the structure rules | `uv run lint-imports` |
+| Create a migration after changing models | `uv run alembic revision --autogenerate -m "what changed"` |
+| Apply migrations | `uv run alembic upgrade head` |
+| Stop Postgres (data is kept) | `scripts/db.sh stop` |
+
+Read every generated migration before applying it. Alembic doesn't notice changes to CHECK constraints, so add those by hand.
+
+**DBeaver connection:** host `localhost`, port `5432`, database `twiggy`, user `twiggy`, password `twiggy`. Tests wipe the separate `twiggy_test` database on every run.
+
+## More
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): folder layout and code rules
+- [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md): why we made the major choices

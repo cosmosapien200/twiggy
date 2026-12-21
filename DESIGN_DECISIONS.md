@@ -1,0 +1,137 @@
+# Design decisions
+
+Major decisions for Twiggy, and why we made them. Newest entries go at the bottom of each section.
+
+## Accepted
+
+### 1. One repo for everything
+**Date:** 2026-12-21
+
+**Decision:** The backend, frontend, MCP server and evals live in one repo, each in its own folder.
+
+**Why:** It is a solo project with one submission link, and the parts change together.
+
+### 2. Neon for hosted Postgres
+**Date:** 2026-12-21
+
+**Decision:** Use Neon's Free plan for the deployed database only. Development and tests use Postgres in Docker.
+
+**Why:** The demo must stay up until Jan 31, about five weeks after we submit, and may go unused for days at a time.
+- Supabase pauses free projects after a week of inactivity, and they need a manual restart. A reviewer could find the demo down.
+- Neon doesn't pause inactive projects. Its compute sleeps after 5 minutes and wakes on the next query, typically in a few hundred milliseconds.
+
+**Trade-offs:**
+- The Free plan includes 100 compute-hours a month, or about 400 hours at the smallest size (0.25 CU). If they run out, the database is suspended until the next billing period.
+- So nothing may query the database around the clock, including background jobs and uptime pings.
+- Storage is limited to 1 GB per project, which should be plenty for 3,000 dishes.
+- Local Postgres is faster, works offline and uses none of Neon's allowance, but it must run the same major Postgres version as Neon.
+
+**Sources:** [Neon plans](https://neon.com/docs/introduction/plans), [Supabase pricing](https://supabase.com/pricing), checked 2026-12-21.
+
+### 3. FastAPI for the backend
+**Date:** 2026-12-21
+
+**Decision:** Build the backend in Python with FastAPI. We considered NestJS.
+
+**Why:**
+- It is faster to build with and less complicated than NestJS, which suits a six-day hackathon project.
+- Less setup leaves more time for the MCP server, agent and guardrails, which carry most of the marks.
+- It has few framework concepts, so a request is easy to follow and explain.
+- Typed models validate requests and generate the API docs. The official Python MCP SDK can also build tool schemas from typed functions.
+- The API, MCP server, agent and evals can all be written in Python.
+
+**Trade-offs:**
+- FastAPI doesn't enforce a project structure, so we have to define one and check it ourselves.
+- Types aren't shared directly with the React frontend. We can generate them from the API docs.
+- NestJS would have given us a built-in structure and one language across the whole project.
+
+### 4. Backend grouped by feature
+**Date:** 2026-12-21
+
+**Decision:** Give each feature (auth, profile, catalog, cart, orders) its own folder with its routes, schemas, service and database models. The layout and rules are in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+
+**Why:** This is a fast-moving project with one developer. Keeping a feature's code together makes it quicker to find and change.
+
+**Alternatives considered:**
+- Grouping by type (`routes/`, `services/`, `schemas/`): familiar, but one change touches several folders.
+- Clean architecture: too many files and layers for six days.
+
+**Trade-offs:**
+- Many files share the same name, such as `service.py`.
+- We have to decide where shared code goes. For now that is `core/` and `safety/`.
+
+### 5. Revocable tokens instead of JWTs
+**Date:** 2026-12-21
+
+**Decision:** Log users in with random tokens and store only their hashes. The web app, MCP and eval endpoint all use the same kind. Passwords are hashed with Argon2.
+
+**Why:** One mechanism covers every client, and a token can be revoked at once, which is harder with JWTs.
+
+**Trade-offs:** Every request needs a database lookup.
+
+### 6. Async SQLAlchemy with psycopg 3
+**Date:** 2026-12-21
+
+**Decision:** Use SQLAlchemy in async mode with the psycopg 3 driver.
+
+**Why:** The MCP server and streaming chat are async too, so a slow query doesn't hold up other requests.
+
+**Trade-offs:** Related data must be loaded explicitly, or SQLAlchemy raises an error.
+
+### 7. Order status worked out from saved times
+**Date:** 2026-12-21
+
+**Decision:** Save the time of every stage when an order is placed, and work out the status when someone reads it.
+
+**Why:** No background job is needed. Orders keep progressing through restarts, and Neon can sleep when nobody is using the app.
+
+**Trade-offs:** Stages are planned up front, so changing one midway means updating the saved times.
+
+### 8. Delivery fees and offers
+**Date:** 2026-12-21
+
+**Decision:** Charge a delivery fee based on distance. Support percentage, flat and free-delivery offers for all orders, chosen restaurants or chosen dishes, with an optional minimum order. Only one offer applies per order.
+
+**Why:** This is how apps like Swiggy and Zomato work, and keeping the rules in tables means new offers need no code changes.
+
+**Trade-offs:**
+- The brief doesn't mention fees or offers, so a fee could push an order over a budget the hidden tests check. Decision 10 covers this.
+- Platform fees, packaging charges and GST are left out to keep bills simple.
+
+### 9. Frontend stack
+**Date:** 2026-12-21
+
+**Decision:** React, Vite, TypeScript, Tailwind, shadcn/ui and TanStack Query, with Bun for packages. Work starts after the backend.
+
+**Why:** FastAPI already handles the server side, so a plain React app is enough.
+
+**Trade-offs:** No server-side rendering, which this app doesn't need.
+
+### 10. Budgets include the delivery fee
+**Date:** 2026-12-21
+
+**Decision:** Compare a budget with the final total: food plus delivery fee, minus any discount. This applies to the default budget and to requests like "under ₹300".
+
+**Why:** The user never pays more than the amount they gave, and it is the safer reading if the hidden tests check the final total.
+
+**Trade-offs:** Fewer dishes fit a budget. A ₹290 dish with a ₹30 fee doesn't count as under ₹300.
+
+### 11. Database in third normal form
+**Date:** 2026-12-21
+
+**Decision:** Store each fact once and work out everything else. An order points to its confirmed preview instead of copying the items and bill. Details are in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md#normalisation).
+
+**Why:** Copies of the same fact can disagree. This way an order can never differ from what the user confirmed, and allergen labels can't drift apart.
+
+**Trade-offs:** Totals and an order's restaurant need joins or sums, which is fine at this size.
+
+## Proposed
+
+Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
+
+- **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
+- **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
+
+- **App hosting:** Google Cloud Run or Render.
+- **MCP server:** the official Python MCP SDK, served from the same app as the API.
+- **Genie agent:** a small tool-calling loop we write ourselves. The LLM provider is still to be chosen.

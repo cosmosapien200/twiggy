@@ -1,0 +1,95 @@
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
+
+from app.catalog.models import Dish, Restaurant
+from app.core.clock import IST
+from app.core.errors import NotFoundError
+from app.safety.rules import why_unsafe
+from app.safety.types import Allergen, Diet, FoodType
+
+
+@dataclass(frozen=True)
+class DishFilter:
+    text: str | None = None
+    cuisine: str | None = None
+    veg_only: bool = False
+    min_rating: float | None = None  # the restaurant's rating
+    min_spice: int | None = None
+    max_spice: int | None = None
+
+
+async def find_dishes(session: AsyncSession, city: str, wanted: DishFilter) -> list[Dish]:
+    """Return a city's available dishes that match, with their restaurants and allergens."""
+    query = (
+        select(Dish)
+        .join(Dish.restaurant)
+        .where(Restaurant.city == city, Dish.is_available)
+        .options(contains_eager(Dish.restaurant), selectinload(Dish.allergens))
+    )
+    if wanted.text:
+        query = query.where(
+            or_(
+                Dish.name.icontains(wanted.text, autoescape=True),
+                Restaurant.name.icontains(wanted.text, autoescape=True),
+            )
+        )
+    if wanted.cuisine:
+        query = query.where(func.lower(Dish.cuisine) == wanted.cuisine.lower())
+    if wanted.veg_only:
+        query = query.where(Dish.food_type == FoodType.VEG)
+    if wanted.min_rating is not None:
+        query = query.where(Restaurant.rating >= wanted.min_rating)
+    if wanted.min_spice is not None:
+        query = query.where(Dish.spice_level >= wanted.min_spice)
+    if wanted.max_spice is not None:
+        query = query.where(Dish.spice_level <= wanted.max_spice)
+    return list(await session.scalars(query))
+
+
+async def get_dishes(session: AsyncSession, ids: Collection[int]) -> dict[int, Dish]:
+    """Return the dishes that exist, by id, with their restaurants and allergens."""
+    dishes = await session.scalars(
+        select(Dish)
+        .where(Dish.id.in_(ids))
+        .options(joinedload(Dish.restaurant), selectinload(Dish.allergens))
+    )
+    return {dish.id: dish for dish in dishes}
+
+
+async def get_restaurant_with_menu(session: AsyncSession, restaurant_id: int) -> Restaurant:
+    restaurant = await session.get(
+        Restaurant,
+        restaurant_id,
+        options=[selectinload(Restaurant.dishes).selectinload(Dish.allergens)],
+    )
+    if restaurant is None:
+        raise NotFoundError("Restaurant not found")
+    return restaurant
+
+
+def is_open(restaurant: Restaurant, now: datetime) -> bool:
+    if not restaurant.is_open:
+        return False
+    opens, closes = restaurant.opens_at, restaurant.closes_at
+    if opens is None or closes is None or opens == closes:
+        return True
+    time = now.astimezone(IST).time()
+    if opens < closes:
+        return opens <= time < closes
+    return time >= opens or time < closes  # open past midnight
+
+
+def unsafe_reason(dish: Dish, diet: Diet, avoid: Collection[Allergen]) -> str | None:
+    return why_unsafe(
+        diet=diet,
+        avoid=avoid,
+        food_type=dish.food_type,
+        is_jain=dish.is_jain,
+        allergens=[row.allergen for row in dish.allergens],
+        allergens_known=dish.allergens_known,
+    )

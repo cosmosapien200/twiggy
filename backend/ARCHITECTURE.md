@@ -1,0 +1,139 @@
+# Backend architecture
+
+The backend is a FastAPI app grouped by feature: everything about the cart is in `cart/`, everything about orders is in `orders/`, and so on. For why we chose this, see [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md).
+
+This is the agreed layout. Folders are added as we build each feature.
+
+## Folders
+
+```
+backend/
+  app/
+    main.py        # creates the app and connects the routes
+    models.py      # imports every feature's models so Alembic sees all tables
+    core/          # config, database session, security helpers, errors
+    safety/        # diet and allergen rules, as plain functions
+    auth/          # sign-up, login, tokens, eval token
+    profile/       # address, diet, allergens, budget
+    locations/     # cities and their centres
+    catalog/       # restaurants, dishes, opening hours
+    pricing/       # delivery fees and offers
+    search/        # finding dishes, menus, ETA
+    cart/
+    orders/        # preview, confirmation, placing, status simulator
+  seed/            # synthetic data and the importer
+  migrations/
+  tests/           # same folders as app/
+```
+
+## Files in a feature
+
+A feature leaves out any file it doesn't need.
+
+| File | What it holds |
+|---|---|
+| `routes.py` | HTTP endpoints: read the request, call a service, return the response |
+| `schemas.py` | Shapes of the data going in and out of the API |
+| `service.py` | Business rules and database queries |
+| `models.py` | Database tables |
+
+A request goes from route to service to database.
+
+Services raise the errors in `core/errors.py`, and `main.py` turns them into HTTP responses.
+
+## Login
+
+- Tokens are random and last 30 days. The database stores only their SHA-256 hashes.
+- `auth.service.authenticate` turns a token into a user. The MCP server will use it too.
+- `main.py` has a `public` and a `private` router. Everything on `private` needs a valid token.
+- Every user gets a profile when they are created, so diet and allergens are always known.
+- Unknown allergen labels are rejected, because ignoring one could be dangerous. Vague ones such as "nuts" cover everything they could mean.
+
+## Database models
+
+Each feature defines its own tables in its `models.py`, using the shared `Base` class from `core/`. `app/models.py` defines no tables; it only imports them all.
+
+When you add a table, import it in `app/models.py`. Otherwise Alembic won't see it, and could draft a migration that drops it if it already exists.
+
+### Tables
+
+| Feature | Tables | Notes |
+|---|---|---|
+| `auth` | `users`, `auth_tokens` | Users are registered, guest or eval. Only token hashes are stored. |
+| `profile` | `profiles`, `profile_allergens` | One profile per user. No coordinates means use the city centre |
+| `locations` | `cities` | The initial migration adds a starting set |
+| `catalog` | `restaurants`, `dishes`, `dish_allergens` | Names and descriptions are untrusted text |
+| `pricing` | `delivery_fee_tiers`, `offers`, `offer_restaurants`, `offer_dishes` | See below |
+| `cart` | `carts`, `cart_items` | One cart per user, from one restaurant at a time |
+| `orders` | `order_previews`, `order_preview_items`, `orders` | A preview's id is the confirmation id. An order is a confirmed preview |
+
+- **Money** is stored in paise as whole numbers, in columns ending in `_paise`.
+- **Allergens** can only be labels from `Allergen` in `safety/types.py`, so "peanut" and "peanuts" can't both exist. If a dish's `allergens_known` is false, its list may be incomplete, which is unsafe for anyone with allergies.
+- **Order status** isn't a column. It is worked out from the stage times saved when the order is placed.
+- **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry and that the cart hasn't changed, using `cart_version`.
+
+### Normalisation
+
+The tables follow third normal form (3NF): each fact is stored once, and anything that can be worked out isn't stored.
+
+| Worked out, not stored | From |
+|---|---|
+| Item total and final total | Preview items, delivery fee and discount |
+| Order items, bill and address | The confirmed preview |
+| A cart's restaurant | Its dishes |
+| A restaurant's cuisines | Its dishes |
+
+Two things look repeated on purpose:
+
+- **Preview snapshots:** dish names, prices, delivery fee, discount and address are copied because they record what the user confirmed. Later menu or profile changes must not alter them.
+- **`orders.user_id`** repeats the preview's user. A foreign key on both columns stops them from disagreeing, and blocks ordering with someone else's confirmation id.
+
+### Delivery fees and offers
+
+Bill: `total = items + delivery fee - discount`.
+
+- **Delivery fee** depends on distance. The smallest tier that covers the trip applies.
+- **Discount types:** a percentage (with an optional cap), a flat amount, or free delivery.
+- **Scope:** all orders, chosen restaurants or chosen dishes. A dish offer only discounts those dishes.
+- **Conditions:** minimum order, start and end dates, and uses per user. The minimum is compared with the whole cart's item total, before discounts and delivery.
+- **One offer per order.** A coupon code is given when previewing. Without one, the automatic offer that saves the most applies.
+- **Budgets** are compared with the bill's total, so they include the delivery fee and any discount.
+
+`make_bill` in `pricing/service.py` works out every bill, for search totals and previews alike.
+
+## Ordering
+
+### Search
+
+- The database applies the simple filters. Safety, opening hours, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
+- **ETA** = prep time + travel time. Travel is the straight-line distance plus 30%, at 20 km/h. For a cart, the slowest dish's prep time counts.
+- `max_total` is for one portion, including delivery and automatic offers.
+- Unsafe dishes never appear. A menu shows them with the reason, so the user can see why.
+
+### From cart to order
+
+1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant, open now and close enough.
+2. **Preview:** the same check runs again. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
+3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed.
+
+Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice.
+
+If a price changes after the preview, the user pays the price they confirmed.
+
+### Order simulator
+
+`orders/status.py` plans every stage when an order is placed: accepted after 20 seconds, preparing after 1 minute, out for delivery after 2, delivered after 3. The status is worked out from the clock when someone asks. Orders can be cancelled until they are out for delivery.
+
+## Rules
+
+| # | Rule | Checked by |
+|---|---|---|
+| 1 | Routes only handle requests and responses. Business rules live in services, so the web app, MCP server and Genie can't bypass them. | Review |
+| 2 | Services never import FastAPI, so the MCP server can call them directly. | import-linter |
+| 3 | A feature uses another feature through its service, never by querying its tables. | Review |
+| 4 | Dependencies go one way: `orders` -> `cart` and `search` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
+| 5 | Routes require login unless they are explicitly marked public. | Tests |
+| 6 | Service functions for private data take a `user_id`, and their queries filter by it. | Tests |
+| 7 | Diet and allergen rules exist only in `safety/`. | Review |
+
+The import-linter checks are set up in `pyproject.toml`. A test calls every route without a token, so making one public means adding it to that test's list.
