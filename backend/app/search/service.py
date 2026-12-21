@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable, Iterator, Sequence
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from app.catalog.service import (
 )
 from app.core import clock
 from app.core.money import rupees
+from app.pricing.models import DeliveryFeeTier
 from app.pricing.service import (
     Delivery,
     Line,
@@ -22,9 +24,10 @@ from app.pricing.service import (
     make_bill,
     plan_delivery,
 )
-from app.profile.service import get_customer
+from app.profile.service import Customer, get_customer
 from app.search.schemas import (
     DishOutput,
+    DishType,
     FoundDish,
     MenuOutput,
     RestaurantSummary,
@@ -35,6 +38,37 @@ from app.search.schemas import (
 )
 
 DISHES_PER_RESTAURANT = 5
+
+# Shown as pictures on the home page, in this order. Each is matched against dish names.
+DISH_TYPES = (
+    "Biryani",
+    "Dosa",
+    "Paneer",
+    "Noodles",
+    "Pani Puri",
+    "Butter Chicken",
+    "Fried Rice",
+    "Idli",
+    "Kathi Roll",
+    "Chole Bhature",
+    "Vada Pav",
+    "Manchurian",
+    "Thali",
+    "Pav Bhaji",
+    "Paratha",
+    "Fish Fry",
+    "Dal Makhani",
+    "Salad",
+    "Medu Vada",
+    "Prawn Curry",
+    "Bhel Puri",
+    "Khichdi",
+    "Rogan Josh",
+    "Crab Masala",
+    "Gulab Jamun",
+    "Brownie",
+    "Rasmalai",
+)
 
 
 async def search(
@@ -58,6 +92,7 @@ async def search(
         customer.city,
         DishFilter(
             text=wanted.query,
+            dish=wanted.dish,
             cuisine=wanted.cuisine,
             veg_only=wanted.veg_only,
             min_rating=wanted.min_rating,
@@ -69,18 +104,16 @@ async def search(
     restaurants: dict[str, Restaurant] = {}
     deliveries: dict[str, Delivery] = {}
     found: dict[str, list[FoundDish]] = defaultdict(list)
-    for dish in dishes:
+    for dish, delivery, reason in _deliverable(
+        dishes,
+        tiers,
+        customer,
+        include_closed=wanted.include_closed,
+        include_unsafe=allow_unsafe and wanted.include_unsafe,
+    ):
         restaurant = dish.restaurant
-        if restaurant.id not in deliveries:
-            restaurants[restaurant.id] = restaurant
-            deliveries[restaurant.id] = plan_delivery(tiers, restaurant, customer.location)
-        delivery = deliveries[restaurant.id]
-
-        if delivery.fee_paise is None or not (wanted.include_closed or restaurant.is_open):
-            continue
-        reason = unsafe_reason(dish, customer.diet, customer.allergens)
-        if reason and not (allow_unsafe and wanted.include_unsafe):
-            continue
+        restaurants[restaurant.id] = restaurant
+        deliveries[restaurant.id] = delivery
         eta = dish.prep_minutes + delivery.travel_minutes
         if wanted.max_eta_minutes is not None and eta > wanted.max_eta_minutes:
             continue
@@ -100,11 +133,25 @@ async def search(
                 :DISHES_PER_RESTAURANT
             ],
             matching_dishes=len(matches),
+            from_price=min(dish.price for dish in matches),
+            from_minutes=min(dish.eta_minutes for dish in matches),
         )
         for restaurant_id, matches in found.items()
     ]
     results.sort(key=lambda result: _result_order(result, wanted.sort_by))
     return SearchOutput(results=results[: wanted.limit], matching_restaurants=len(results))
+
+
+async def list_dish_types(session: AsyncSession, user_id: UUID) -> list[DishType]:
+    """The dish types this user could order right now, so none of them leads to an empty page."""
+    customer = await get_customer(session, user_id)
+    dishes = await find_dishes(session, customer.city, DishFilter())
+    sellers: dict[str, set[str]] = {name: set() for name in DISH_TYPES}
+    for dish, _, _ in _deliverable(dishes, await load_fee_tiers(session), customer):
+        for name in DISH_TYPES:
+            if name.lower() in dish.name.lower():
+                sellers[name].add(dish.restaurant.id)
+    return [DishType(name=name, restaurants=len(ids)) for name, ids in sellers.items() if ids]
 
 
 async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: str) -> MenuOutput:
@@ -130,6 +177,28 @@ async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: str) -> 
     )
 
 
+def _deliverable(
+    dishes: Iterable[Dish],
+    tiers: Sequence[DeliveryFeeTier],
+    customer: Customer,
+    *,
+    include_closed: bool = False,
+    include_unsafe: bool = False,
+) -> Iterator[tuple[Dish, Delivery, str | None]]:
+    """The dishes this customer can order, with their delivery and why they are unsafe, if so."""
+    deliveries: dict[str, Delivery] = {}
+    for dish in dishes:
+        restaurant = dish.restaurant
+        if restaurant.id not in deliveries:
+            deliveries[restaurant.id] = plan_delivery(tiers, restaurant, customer.location)
+        delivery = deliveries[restaurant.id]
+        if delivery.fee_paise is None or not (include_closed or restaurant.is_open):
+            continue
+        reason = unsafe_reason(dish, customer.diet, customer.allergens)
+        if reason is None or include_unsafe:
+            yield dish, delivery, reason
+
+
 def _dish_order(dish: FoundDish, sort_by: SortBy) -> tuple:
     rating = -(dish.rating or 0)
     if sort_by == SortBy.PRICE:
@@ -146,6 +215,8 @@ def _result_order(result: SearchResult, sort_by: SortBy) -> tuple:
         return (best.total, rating, result.restaurant.id)
     if sort_by == SortBy.ETA:
         return (best.eta_minutes, rating, result.restaurant.id)
+    if sort_by == SortBy.DISTANCE:
+        return (result.restaurant.distance_km, rating, result.restaurant.id)
     return (rating, result.restaurant.id)
 
 

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.cart.service import CheckedCart, empty_after_order, lock_cart, lock_checked_cart
+from app.catalog.models import Restaurant
 from app.catalog.service import get_dishes
 from app.core import clock
 from app.core.errors import ConflictError, NotFoundError
@@ -210,12 +211,17 @@ async def _to_outputs(session: AsyncSession, orders: Sequence[Order]) -> list[Or
     titles = await get_offer_titles(
         session, {order.preview.offer_id for order in orders if order.preview.offer_id}
     )
+
+    def restaurant_of(order: Order) -> Restaurant:
+        return dishes[order.preview.items[0].dish_id].restaurant
+
     return [
         OrderOutput(
             id=order.id,
             status=status_at(order, now),
             can_cancel=status_at(order, now) in CANCELLABLE,
-            restaurant=dishes[order.preview.items[0].dish_id].restaurant.name,
+            restaurant=restaurant_of(order).name,
+            restaurant_id=restaurant_of(order).id,
             items=_lines(order.preview),
             bill=_bill(order.preview, titles.get(order.preview.offer_id)),
             delivery_address=order.preview.delivery_address,

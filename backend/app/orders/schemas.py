@@ -52,6 +52,7 @@ class OrderOutput(BaseModel):
     status: OrderStatus
     can_cancel: bool
     restaurant: str
+    restaurant_id: str
     items: list[OrderLine]
     bill: BillOutput
     delivery_address: str

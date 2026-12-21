@@ -13,10 +13,12 @@ class SortBy(StrEnum):
     RATING = "rating"
     ETA = "eta"
     PRICE = "price"
+    DISTANCE = "distance"
 
 
 class SearchInput(BaseModel):
     query: SearchText | None = Field(None, description="Part of a dish or restaurant name")
+    dish: SearchText | None = Field(None, description="Part of a dish name, such as a dish type")
     cuisine: SearchText | None = None
     veg_only: bool = False
     min_rating: float | None = Field(None, ge=0, le=5, description="The restaurant's rating")
@@ -85,11 +87,20 @@ class SearchResult(BaseModel):
     restaurant: RestaurantSummary
     dishes: list[FoundDish]
     matching_dishes: int  # may be more than are listed
+    from_price: float  # the cheapest matching dish, in rupees
+    from_minutes: int  # the fastest matching dish
 
 
 class SearchOutput(BaseModel):
     results: list[SearchResult]
     matching_restaurants: int
+
+
+class DishType(BaseModel):
+    """A kind of dish people crave, such as "Dosa". Its name works as the search's `dish`."""
+
+    name: str
+    restaurants: int  # open ones that deliver it to this user, safely
 
 
 class MenuOutput(BaseModel):

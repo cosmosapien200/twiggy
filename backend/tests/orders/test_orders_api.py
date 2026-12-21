@@ -107,10 +107,11 @@ async def test_budget_is_compared_with_the_total_including_delivery(
 # Placing
 
 
-async def test_order_matches_what_was_confirmed(client, user):
+async def test_order_matches_what_was_confirmed(client, restaurant, user):
     shown = (await preview(client, user)).json()
     order = (await place(client, user, shown["confirmation_id"])).json()
     assert order["status"] == "PLACED"
+    assert order["restaurant_id"] == restaurant.id
     for field in ("restaurant", "items", "bill", "delivery_address", "eta_minutes"):
         assert order[field] == shown[field]
     assert (await client.get("/api/cart", headers=user)).json()["items"] == []
