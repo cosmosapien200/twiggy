@@ -11,10 +11,6 @@ from seed.generate import generate
 from seed.load import DATASET, load
 from tests.helpers import new_user
 
-needs_dataset = pytest.mark.skipif(
-    not DATASET.exists(), reason="the contest's dataset isn't in git"
-)
-
 
 @pytest.fixture
 def folder(tmp_path):
@@ -30,7 +26,7 @@ async def count(session, table) -> int:
     return await session.scalar(select(func.count()).select_from(table))
 
 
-@pytest.mark.parametrize("source", ["stand-in", pytest.param("contest", marks=needs_dataset)])
+@pytest.mark.parametrize("source", ["stand-in", "contest"])
 async def test_every_value_is_stored_under_its_original_id(session, folder, source):
     path = folder() if source == "stand-in" else DATASET
     await load(session, path)
@@ -100,7 +96,6 @@ async def test_offers_apply_to_the_right_rows(session, folder):
     assert all("Biryani" in name for name in names)
 
 
-@needs_dataset
 async def test_contest_ids_and_profiles_work_through_the_api(client, session, fake_clock):
     await load(session, DATASET)
     await session.commit()

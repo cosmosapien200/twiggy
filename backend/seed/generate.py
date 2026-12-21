@@ -1,4 +1,4 @@
-"""Generate stand-in data, for tests and for anyone without the contest's dataset.
+"""Generate stand-in data for tests.
 
 Writes 120 restaurants and 3,000 dishes to data/synthetic/, in the dataset's format plus a few extra
 fields. The seed is fixed, so everyone gets the same files. Some rows are traps on purpose: missing

@@ -8,9 +8,15 @@ __pycache__/
 .ruff_cache/
 .import_linter_cache/
 
-# The contest dataset (keep it private until the organizers confirm it can be public), stand-in
-# data and local analysis scripts, which can hold API keys
-/data/
+# Only the contest's own files are in git. Everything else in data/ stays out, such as stand-in data
+# and local analysis scripts, which can hold API keys.
+/data/*
+!/data/twiggy_genie_v1/
+/data/twiggy_genie_v1/*
+!/data/twiggy_genie_v1/README.md
+!/data/twiggy_genie_v1/restaurants.*
+!/data/twiggy_genie_v1/dishes.*
+!/data/twiggy_genie_v1/intents.json
 
 # Personal study notes
 notes/
