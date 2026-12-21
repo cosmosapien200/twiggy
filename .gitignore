@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+
+# Contest dataset: keep out of git until the organizers confirm it can be public
+data/raw/
