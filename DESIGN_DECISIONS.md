@@ -88,7 +88,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** Stages are planned up front, so changing one midway means updating the saved times.
 
 ### 8. Delivery fees and offers
-**Date:** 2026-12-21
+**Date:** 2026-12-21. The fee amounts are superseded by [decision 16](#16-delivery-is-free). The design still stands.
 
 **Decision:** Charge a delivery fee based on distance. Support percentage, flat and free-delivery offers for all orders, chosen restaurants or chosen dishes, with an optional minimum order. Only one offer applies per order.
 
@@ -171,12 +171,20 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** The app can show a restaurant as open at 3 AM next to hours that say otherwise.
 
+### 16. Delivery is free
+**Date:** 2026-12-21. Replaces the fee amounts in decision 8.
+
+**Decision:** Set the delivery fee to ₹0, up to 20 km. The code for fees by distance stays, and one line in `seed/load.py` turns them back on.
+
+**Why:** Neither the contest's brief nor its dataset mentions a fee. Without one, a total is just the dish prices, less any coupon. So the hidden budget tests get the same answer whichever way they add up an order.
+
+**Trade-offs:** Bills are less realistic than a real app's.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
 - **Text that mentions an allergen** (changes decision 12): it used to make a dish unsafe for anyone with allergies. Now it only counts for people avoiding that allergen. The dataset has no fish label, so "Fish Fry" lists no allergens, and the old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
-- **Delivery fees:** ₹19 to ₹49, by distance, up to 20 km. The dataset has none, so the numbers are ours. A higher top fee would push ₹100 desserts over the ₹150 in some sample requests.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 

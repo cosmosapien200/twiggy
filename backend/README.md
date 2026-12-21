@@ -44,7 +44,7 @@ The contest's dataset has 120 restaurants, 3,000 dishes and 40 sample requests. 
 - **Ids are kept as they are** (`R001`, `D0001`), because the contest's tests use them. They are our primary keys.
 - **Nothing is dropped.** The import stops on any field or value it doesn't recognise.
 - **To load it again**, run `uv run python -m seed.load --replace`. This also **deletes all carts and orders**.
-- **Delivery fees and offers** aren't in the dataset. Ours are at the top of `seed/load.py`.
+- **Delivery fees and offers** aren't in the dataset. Ours are at the top of `seed/load.py`. Delivery is free.
 
 - **For a hosted database**, set `DATABASE_URL` and run `uv run alembic upgrade head`, then `uv run python -m seed.load`.
 

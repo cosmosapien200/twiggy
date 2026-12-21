@@ -93,7 +93,7 @@ def _as_dish_row(dish: Dish) -> dict:
 
 async def test_offers_apply_to_the_right_rows(session, folder):
     await load(session, folder())
-    assert await count(session, Offer) == 4
+    assert await count(session, Offer) == 3
     assert await count(session, OfferRestaurant) == 30
     names = await session.scalars(select(Dish.name).join(OfferDish, OfferDish.dish_id == Dish.id))
     assert (names := names.all())
@@ -110,6 +110,8 @@ async def test_contest_ids_and_profiles_work_through_the_api(client, session, fa
     assert len(menu["dishes"]) == 25
     cart = await client.post("/api/cart/items", json={"dish_id": "D0001"}, headers=user)
     assert [item["dish_id"] for item in cart.json()["items"]] == ["D0001"]
+    bill = (await client.post("/api/orders/preview", json={}, headers=user)).json()["bill"]
+    assert bill["total"] == 343  # just the dish's price in the dataset
 
     for intent in json.loads((DATASET / "intents.json").read_text()):
         await new_user(client, **intent["profile"])  # fails if we reject the profile

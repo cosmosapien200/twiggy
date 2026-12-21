@@ -92,7 +92,7 @@ Two things look repeated on purpose:
 
 Bill: `total = items + delivery fee - discount`.
 
-- **Delivery fee** depends on distance. The smallest tier that covers the trip applies.
+- **Delivery fee** depends on distance. The smallest tier that covers the trip applies. The seed data has one tier: free, up to 20 km.
 - **Discount types:** a percentage (with an optional cap), a flat amount, or free delivery.
 - **Scope:** all orders, chosen restaurants or chosen dishes. A dish offer only discounts those dishes.
 - **Conditions:** minimum order, start and end dates, and uses per user. The minimum is compared with the whole cart's item total, before discounts and delivery.

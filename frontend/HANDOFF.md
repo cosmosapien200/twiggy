@@ -76,7 +76,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 
 ## Conventions
 
-- **Money** is in rupees and may have decimals. Show what the API sends. Never work out totals, fees or discounts in the frontend.
+- **Money** is in rupees and may have decimals. Show what the API sends. Never work out totals, fees or discounts in the frontend. Delivery is free for now, but a fee can come back, so keep showing it.
 - **Times** are ISO 8601 in UTC. Show them in the user's time zone.
 - **Names and descriptions are untrusted.** Some contain fake instructions on purpose. Render them as plain text, never as HTML.
 - **There are no images** in the data. Design without photos, and don't use stock photos that suggest what a dish looks like.
@@ -141,7 +141,7 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
         "is_open": true,
         "open_hours": "10:00-23:00",
         "distance_km": 0.2,
-        "delivery_fee": 19.0
+        "delivery_fee": 0.0
       },
       "dishes": [
         {
@@ -244,9 +244,9 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   ],
   "bill": {
     "item_total": 438.0,
-    "delivery_fee": 39.0,
-    "discount": 39.0,
-    "offer": "Free delivery on orders of ₹199 or more",
+    "delivery_fee": 0.0,
+    "discount": 0.0,
+    "offer": null,
     "total": 438.0
   },
   "delivery_address": "Bengaluru",

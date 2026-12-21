@@ -39,18 +39,14 @@ DISH_FIELDS = set(
 )
 # The stand-in data also has these.
 EXTRA_FIELDS = {"area", "description", "cuisine"}
-# Up to this many km: fee in rupees. We don't deliver beyond the last one. These are our numbers.
-# They let every restaurant deliver to its city's centre (the farthest is 15.8 km away), and keep
-# ₹100 dishes within a ₹150 budget, which some of the contest's sample requests need.
-DELIVERY_FEES = {2: 19, 4: 25, 7: 35, 10: 45, 20: 49}
+
+# Up to this many km: fee in rupees. We don't deliver beyond the last one. Delivery is free because
+# the dataset has no fees, so a total is just the dish prices. The farthest restaurant is 15.8 km
+# from its city's centre.
+DELIVERY_FEES = {20: 0}
 
 # The dataset has no offers, so these are ours. Amounts are in rupees.
 OFFERS = [
-    {
-        "title": "Free delivery on orders of ₹199 or more",
-        "discount_type": "free_delivery",
-        "min_order": 199,
-    },
     {
         "code": "TWIGGY50",
         "title": "50% off up to ₹100 on orders of ₹149 or more",

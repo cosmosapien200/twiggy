@@ -357,13 +357,18 @@ function Result({ result: { restaurant, dishes, matching_dishes } }: { result: S
   )
 }
 
+function deliveryText(fee: number | null) {
+  if (fee === null) return 'Too far to deliver'
+  return fee === 0 ? 'Free delivery' : `${rupees(fee)} delivery fee`
+}
+
 export function RestaurantFacts({ restaurant, children }: { restaurant: SearchResult['restaurant']; children?: ReactNode }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {!restaurant.is_open && <li className="rounded-sm bg-foreground px-1.5 text-sm font-bold text-background">Closed now</li>}
       {restaurant.rating !== null && <li><Rating value={restaurant.rating} /></li>}
       <li>{restaurant.distance_km} km away</li>
-      <li>{restaurant.delivery_fee === null ? 'Too far to deliver' : `${rupees(restaurant.delivery_fee)} delivery fee`}</li>
+      <li>{deliveryText(restaurant.delivery_fee)}</li>
       {restaurant.open_hours && <li>Hours {restaurant.open_hours.replace('-', '–')}</li>}
       {children}
     </ul>

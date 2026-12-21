@@ -27,7 +27,7 @@ export function BillSummary({ bill, totalLabel = 'To pay' }: { bill: Bill; total
   return (
     <dl className="space-y-2 tabular-nums">
       <Row label="Items" value={rupees(bill.item_total)} />
-      <Row label="Delivery fee" value={rupees(bill.delivery_fee)} />
+      <Row label="Delivery fee" value={bill.delivery_fee === 0 ? 'Free' : rupees(bill.delivery_fee)} />
       {(bill.discount > 0 || bill.offer !== null) && (
         <Row
           label="Discount"
