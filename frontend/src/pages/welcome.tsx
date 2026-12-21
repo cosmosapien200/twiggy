@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
 import { ApiError, messageOf, request } from '@/api/client'
 import type { Token } from '@/api/types'
+import leaping from '@/assets/leaping.webp'
 import { FoodMark, UnsafeTag } from '@/components/food'
 import { Notice } from '@/components/states'
 import { Logo } from '@/components/twig'
@@ -24,9 +25,13 @@ function Layout({ title, intro, children }: { title: string; intro?: ReactNode; 
   if (token) return <Navigate to={returnPath} replace />
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <div className="bg-turmeric px-5 py-6 sm:px-10 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:p-12">
+      <div className="relative isolate overflow-hidden bg-turmeric px-5 py-6 sm:px-10 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:p-12">
+        <img
+          src={leaping} alt="" width={1600} height={800}
+          className="absolute inset-x-0 bottom-0 -z-10 hidden h-3/5 w-full object-cover [mask-image:linear-gradient(transparent,#000_35%)] lg:block"
+        />
         <Link to="/welcome" aria-label="Twiggy" className="w-fit"><Logo /></Link>
-        <p className="mt-6 max-w-[15ch] text-4xl font-wide sm:text-5xl lg:mt-0 xl:text-6xl">
+        <p className="mt-6 max-w-[15ch] text-4xl font-wide sm:text-5xl lg:mt-8 lg:mb-auto xl:text-6xl">
           Order dinner without reading every label.
         </p>
         <Sample />
@@ -44,19 +49,17 @@ function Layout({ title, intro, children }: { title: string; intro?: ReactNode; 
 
 function Sample() {
   return (
-    <figure className="hidden max-w-md lg:block">
-      <figcaption className="mb-2 font-semibold">What someone allergic to peanut sees</figcaption>
-      <div className="rounded-xl bg-background px-5">
-        <div className="flex items-start gap-2 border-b py-3.5">
-          <FoodMark type="veg" className="mt-0.5" />
-          <p><span className="font-bold">Masala Dosa</span><span className="block text-sm">No allergens listed</span></p>
-        </div>
-        <div className="flex items-start gap-2 py-3.5">
-          <FoodMark type="veg" className="mt-0.5" />
-          <div>
-            <p className="font-bold">Thai Peanut Salad</p>
-            <UnsafeTag reason="It contains peanut" className="mt-1" />
-          </div>
+    <figure className="hidden max-w-md rounded-xl bg-background px-5 lg:block">
+      <figcaption className="border-b py-2.5 text-sm font-semibold text-muted-foreground">What someone allergic to peanut sees</figcaption>
+      <div className="flex items-start gap-2 border-b py-3.5">
+        <FoodMark type="veg" className="mt-0.5" />
+        <p><span className="font-bold">Masala Dosa</span><span className="block text-sm">No allergens listed</span></p>
+      </div>
+      <div className="flex items-start gap-2 py-3.5">
+        <FoodMark type="veg" className="mt-0.5" />
+        <div>
+          <p className="font-bold">Thai Peanut Salad</p>
+          <UnsafeTag reason="It contains peanut" className="mt-1" />
         </div>
       </div>
     </figure>

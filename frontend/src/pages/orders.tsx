@@ -6,6 +6,7 @@ import type { Order } from '@/api/types'
 import { UnsafeTag } from '@/components/food'
 import { EmptyState, ErrorState, Loading, PageTitle } from '@/components/states'
 import { Button } from '@/components/ui/button'
+import { OrderAgainButton } from '@/features/order-again'
 import { formatTime, rupees } from '@/lib/format'
 import { STATUS } from '@/lib/order-status'
 import { Narrow } from './menu'
@@ -26,7 +27,7 @@ export function OrdersPage() {
             Once you order, you can follow it here.
           </EmptyState>
         ) : (
-          <ul className="divide-y border-t-2 border-foreground/80">
+          <ul className="space-y-4">
             {orders.map((order) => <OrderSummary key={order.id} order={order} />)}
           </ul>
         )}
@@ -37,7 +38,7 @@ export function OrdersPage() {
 
 function OrderSummary({ order }: { order: Order }) {
   return (
-    <li className="relative py-5">
+    <li className="relative rounded-xl border bg-card p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-lg leading-snug font-bold">
@@ -58,6 +59,7 @@ function OrderSummary({ order }: { order: Order }) {
           </li>
         ))}
       </ul>
+      {isFinished(order) && <OrderAgainButton order={order} className="relative z-10 mt-4" />}
     </li>
   )
 }

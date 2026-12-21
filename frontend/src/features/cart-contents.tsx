@@ -93,12 +93,12 @@ export function CheckoutButton({ cart }: { cart: Cart }) {
   )
 }
 
-/** The cart beside search and menus on wide screens. Genie's chat can share this column later. */
+/** The cart beside menus on wide screens. Genie's chat can share this column later. */
 export function CartAside() {
   const { data: cart, isPending, isError, refetch } = useCart()
   return (
     <aside aria-label="Your cart" className="hidden xl:block">
-      <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border p-5">
+      <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border bg-card p-5">
         <h2 className="text-xl font-bold">Your cart</h2>
         {isPending ? (
           <Skeleton className="mt-4 h-24" />

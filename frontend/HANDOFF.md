@@ -1,10 +1,11 @@
 # Backend handoff for the frontend
 
-Everything you need to build Twiggy's web app against the existing backend. Twiggy is a food delivery app: people search for dishes, fill a cart, confirm a bill and track the order.
+Everything you need to build Twiggy's web app against the existing backend. Twiggy is a food delivery app: people pick a restaurant, fill a cart, confirm a bill and track the order.
 
 **Read these too:**
 - [README.md](README.md): how to run the web app, and where things are.
 - [REQUIREMENTS.md](REQUIREMENTS.md): required behaviour for unsafe food. Don't skip it.
+- [REDESIGN.md](REDESIGN.md): the agreed look and layout, and what Genie adds next.
 - [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md): decision 9 is the frontend stack, decision 12 is unsafe food.
 
 **The live API docs are the source of truth** for fields and types: http://localhost:8000/docs, or `/openapi.json`. If this file disagrees with them, trust them and fix this file.
@@ -59,6 +60,7 @@ All need a token except those marked public.
 | `GET /api/profile` | | Profile |
 | `PUT /api/profile` | The **whole** profile | Profile |
 | `GET /api/restaurants` | Query parameters, see [Search](#search) | Dishes grouped by restaurant |
+| `GET /api/restaurants/dish-types` | | Kinds of dish the user can order now, each with `name` and how many `restaurants` sell it |
 | `GET /api/restaurants/{restaurant_id}/menu` | | `restaurant` and all its available `dishes` |
 | `GET /api/cart` | | Cart |
 | `DELETE /api/cart` | | Empty cart |
@@ -79,7 +81,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 - **Money** is in rupees and may have decimals. Show what the API sends. Never work out totals, fees or discounts in the frontend. Delivery is free for now, but a fee can come back, so keep showing it.
 - **Times** are ISO 8601 in UTC. Show them in the user's time zone.
 - **Names and descriptions are untrusted.** Some contain fake instructions on purpose. Render them as plain text, never as HTML.
-- **There are no images** in the data. Design without photos, and don't use stock photos that suggest what a dish looks like.
+- **There are no images** in the data. The app shows one picture per kind of dish: a file from `src/assets/dishes` if there is one, or else a drawing.
 - **Ids** of restaurants and dishes are text, such as `R001` and `D0001`. They come from the contest's dataset.
 
 ## Profile
@@ -111,6 +113,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 | Parameter | Meaning |
 |---|---|
 | `query` | Part of a dish or restaurant name |
+| `dish` | Part of a **dish** name. Unlike `query`, it ignores restaurant names, so "biryani" doesn't find a dessert shop called Biryani Express |
 | `cuisine` | Exact name, in any case: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian or Street Food in the current data |
 | `veg_only` | `true` for vegetarian dishes only |
 | `min_rating` | The **restaurant's** rating, 0 to 5 |
@@ -119,7 +122,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 | `max_eta_minutes` | Longest delivery time |
 | `include_closed` | Default `false` |
 | `include_unsafe` | Default `false`. For the "Show dishes that aren't safe for me" switch |
-| `sort_by` | `rating` (default), `eta` or `price` |
+| `sort_by` | `rating` (default), `distance`, `eta` or `price`. The app asks for `distance` |
 | `limit` | Restaurants to return: 1 to 50, default 10. There are no further pages |
 
 Leave empty filters out: an empty `query` is an error. Wait for a pause in typing before searching.
@@ -161,13 +164,17 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
           "total": 244.0
         }
       ],
-      "matching_dishes": 4
+      "matching_dishes": 4,
+      "from_price": 244.0,
+      "from_minutes": 24
     }
   ]
 }
 ```
 
 - Each result has at most 5 dishes. `matching_dishes` is the full count, so link to the menu for the rest.
+- `from_price` and `from_minutes` are the lowest price and shortest delivery time among **all** the matching dishes.
+- `GET /api/restaurants/dish-types` leaves out any kind of dish the user can't order now, so a shortcut never leads to an empty page. Ask for it again after a profile change.
 - `total` is what one portion costs with delivery and automatic offers. Label it clearly, such as "₹244 delivered".
 - Menu dishes have the same fields except `total`.
 - `food_type` is `veg`, `egg` or `nonveg`.
@@ -264,7 +271,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 
 ## Tracking
 
-An order has `id`, `status`, `can_cancel`, `restaurant`, `items`, `bill`, `delivery_address`, `eta_minutes`, `placed_at` and `cancelled_at`. The items and bill look the same as in the preview.
+An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items`, `bill`, `delivery_address`, `eta_minutes`, `placed_at` and `cancelled_at`. The items and bill look the same as in the preview.
 
 `PLACED` → `ACCEPTED` (20 s) → `PREPARING` (1 min) → `OUT_FOR_DELIVERY` (2 min) → `DELIVERED` (3 min), or `CANCELLED`.
 
@@ -308,7 +315,8 @@ There are no error codes, so don't make decisions by matching the text in `detai
 | Screen | Must handle |
 |---|---|
 | Welcome | Sign up, log in, continue as guest |
-| Search | Filters, sorting, no results, unsafe switch and tags |
+| Home | Dish pictures, last order, coupons, restaurants nearby |
+| Results | Filters, sorting, no results, unsafe switch and tags |
 | Menu | Closed or too far, unsafe tags, unconfirmed allergens |
 | Cart | Empty, quantities, a dish that needs confirming, a closed restaurant |
 | Checkout | Full bill, coupon, warnings, over budget, expired preview |

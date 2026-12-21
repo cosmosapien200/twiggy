@@ -4,6 +4,7 @@ import { Button } from './components/ui/button'
 import { GuestPage, LoginPage, SignupPage } from './pages/welcome'
 import { CartPage } from './pages/cart'
 import { CheckoutPage } from './pages/checkout'
+import { HomePage } from './pages/home'
 import { MenuPage } from './pages/menu'
 import { OrderPage } from './pages/order'
 import { OrdersPage } from './pages/orders'
@@ -23,7 +24,7 @@ function Message({ title, text }: { title: string; text: string }) {
 
 export const router = createBrowserRouter([
   {
-    errorElement: <Message title="This page broke" text="Your cart and orders are safe. Go back to search to carry on." />,
+    errorElement: <Message title="This page broke" text="Your cart and orders are safe. Go home to carry on." />,
     children: [
       { path: 'welcome', element: <GuestPage /> },
       { path: 'login', element: <LoginPage /> },
@@ -31,7 +32,8 @@ export const router = createBrowserRouter([
       {
         element: <Shell />,
         children: [
-          { index: true, element: <SearchPage /> },
+          { index: true, element: <HomePage /> },
+          { path: 'search', element: <SearchPage /> },
           { path: 'restaurants', element: <Navigate to="/" replace /> },
           { path: 'restaurants/:id', element: <MenuPage /> },
           { path: 'cart', element: <CartPage /> },

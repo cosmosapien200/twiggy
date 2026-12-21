@@ -1,14 +1,18 @@
 import { cn } from 'cn'
-import { ReceiptText, Search, ShoppingBag, UserRound } from 'lucide-react'
-import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
-import { useCart } from './api/queries'
+import { House, MapPin, ReceiptText, Search, ShoppingBag, UserRound } from 'lucide-react'
+import { useId } from 'react'
+import {
+  Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useSearchParams,
+} from 'react-router'
+import { useCart, useProfile } from './api/queries'
 import { Logo } from './components/twig'
 import { CartActionsProvider } from './features/cart-actions'
-import { countItems } from './lib/format'
+import { useDebouncedInput } from './features/filters'
+import { countItems, plural, rupees } from './lib/format'
 import { useSession } from './lib/session'
 
-const LINKS = [
-  { to: '/', label: 'Find food', icon: Search },
+const TABS = [
+  { to: '/', label: 'Home', icon: House },
   { to: '/orders', label: 'Orders', icon: ReceiptText },
   { to: '/profile', label: 'Profile', icon: UserRound },
   { to: '/cart', label: 'Cart', icon: ShoppingBag },
@@ -22,6 +26,7 @@ export function Shell() {
     const from = pathname === '/' && !search ? undefined : pathname + search
     return <Navigate to={expired ? '/login' : '/welcome'} state={{ from }} replace />
   }
+  const finding = pathname === '/' || pathname === '/search'
   // The key gives a new user a fresh screen, with nothing left over from the last one.
   return (
     <CartActionsProvider key={token}>
@@ -31,57 +36,129 @@ export function Shell() {
       >
         Skip to content
       </a>
-      <header className="z-30 bg-turmeric md:sticky md:top-0">
-        <div className="mx-auto flex h-16 max-w-[88rem] items-center justify-between px-4 sm:px-6">
-          <Link to="/" aria-label="Twiggy, find food"><Logo /></Link>
-          <Navigation className="hidden gap-1 md:flex" />
+      <header className="z-30 bg-turmeric lg:sticky lg:top-0">
+        <div className="mx-auto flex max-w-[80rem] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 sm:px-6 lg:h-18 lg:flex-nowrap lg:py-0">
+          <Link to="/" aria-label="Twiggy, home" className="shrink-0"><Logo /></Link>
+          <DeliverTo />
+          <SearchBox className={cn('order-last w-full lg:order-none lg:w-auto lg:flex-1', !finding && 'max-lg:hidden')} />
+          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+            {TABS.slice(1, 3).map(({ to, label }) => (
+              <NavLink
+                key={to} to={to}
+                className={({ isActive }) => cn('rounded-full px-3.5 py-2 font-semibold hover:bg-foreground/10', isActive && 'bg-foreground/10')}
+              >
+                {label}
+              </NavLink>
+            ))}
+            <CartLink />
+          </nav>
         </div>
       </header>
-      <main id="content" tabIndex={-1} className="pb-28 outline-none md:pb-16">
+      <main id="content" tabIndex={-1} className="pb-40 outline-none md:pb-16">
         <Outlet />
       </main>
-      <Navigation bottom className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden" />
+      <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
+        <CartBar />
+        <Tabs />
+      </div>
       <ScrollRestoration />
     </CartActionsProvider>
   )
 }
 
-function Navigation({ className, bottom = false }: { className: string; bottom?: boolean }) {
-  const { data: cart } = useCart()
-  const count = countItems(cart)
+function DeliverTo() {
+  const { data: profile } = useProfile()
+  if (!profile) return <span className="flex-1 md:hidden" />
+  const place = profile.address ?? profile.city
   return (
-    <nav aria-label="Main" className={className}>
-      {LINKS.map(({ to, label, icon: Icon }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={to === '/'}
-          className={({ isActive }) =>
-            cn(
-              'flex items-center font-semibold',
-              bottom ? 'flex-col gap-0.5 py-2 text-sm' : 'h-10 gap-2 rounded-md px-3.5',
-              bottom
-                ? isActive ? 'text-primary' : 'text-muted-foreground'
-                : isActive ? 'bg-primary text-primary-foreground' : 'hover:bg-foreground/10',
-            )
-          }
-        >
-          <span className="relative">
-            <Icon className="size-5" aria-hidden />
-            {bottom && to === '/cart' && count > 0 && <Count value={count} className="absolute -top-1.5 left-3" />}
-          </span>
-          {label}
-          {!bottom && to === '/cart' && count > 0 && <Count value={count} />}
-        </NavLink>
-      ))}
-    </nav>
+    <Link to="/profile#address" className="ml-auto flex min-w-0 items-center gap-1.5 md:mr-auto md:ml-0 md:max-w-48 lg:mr-0">
+      <MapPin className="size-5 shrink-0" aria-hidden />
+      <span className="min-w-0 leading-tight">
+        <span className="block text-sm">Deliver to</span>
+        <span className="block truncate font-bold">{place}</span>
+      </span>
+    </Link>
   )
 }
 
-function Count({ value, className }: { value: number; className?: string }) {
+function SearchBox({ className }: { className?: string }) {
+  const id = useId()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  const onResults = pathname === '/search'
+  const live = onResults || pathname === '/' // elsewhere, wait for Enter instead of leaving the page
+  const search = (query: string) => {
+    const next = new URLSearchParams(live ? params : undefined)
+    next.delete('limit')
+    next.delete('dish')
+    if (query) next.set('query', query)
+    else next.delete('query')
+    void navigate(query ? `/search?${next}` : '/', { replace: onResults })
+  }
+  const field = useDebouncedInput(onResults ? (params.get('query') ?? '') : '', search, live)
   return (
-    <span className={cn('grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1 text-xs font-bold text-turmeric tabular-nums', className)}>
-      {value}<span className="sr-only"> items</span>
-    </span>
+    <search className={cn('relative block', className)}>
+      <label htmlFor={id} className="sr-only">Search for a dish or restaurant</label>
+      <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2" aria-hidden />
+      <input
+        id={id} type="search" maxLength={100} placeholder="Search for a dish or restaurant"
+        className="h-12 w-full rounded-full bg-card pr-4 pl-12 text-lg outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-foreground/70"
+        {...field}
+      />
+    </search>
+  )
+}
+
+function CartLink() {
+  const { data: cart } = useCart()
+  const count = countItems(cart)
+  return (
+    <Link to="/cart" className="ml-1 flex h-11 items-center gap-2 rounded-full bg-foreground px-4.5 font-bold text-background tabular-nums">
+      <ShoppingBag className="size-5" aria-hidden />
+      {count > 0 ? <><span className="sr-only">Cart, </span>{plural(count, 'item')} · {rupees(cart!.item_total)}</> : 'Cart'}
+    </Link>
+  )
+}
+
+/** On phones, the way from choosing food to paying for it. */
+function CartBar() {
+  const { data: cart } = useCart()
+  const { pathname } = useLocation()
+  const count = countItems(cart)
+  if (!count || !cart?.restaurant || !/^\/($|search|restaurants)/.test(pathname)) return null
+  return (
+    <Link to="/cart" className="mx-3 mb-2 flex items-center justify-between gap-3 rounded-xl bg-foreground px-4 py-3 text-background shadow-lg">
+      <span className="min-w-0">
+        <span className="block font-bold tabular-nums">{plural(count, 'item')} · {rupees(cart.item_total)}</span>
+        <span className="block truncate text-sm">{cart.restaurant.name}</span>
+      </span>
+      <span className="shrink-0 font-bold text-turmeric">View cart</span>
+    </Link>
+  )
+}
+
+function Tabs() {
+  const { data: cart } = useCart()
+  const count = countItems(cart)
+  return (
+    <nav aria-label="Main" className="grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)]">
+      {TABS.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to} to={to} end={to === '/'}
+          className={({ isActive }) => cn('flex flex-col items-center gap-0.5 py-2 text-sm font-semibold', isActive ? 'text-ember' : 'text-muted-foreground')}
+        >
+          <span className="relative">
+            <Icon className="size-5" aria-hidden />
+            {to === '/cart' && count > 0 && (
+              <span className="absolute -top-1.5 left-3 grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1 text-xs font-bold text-turmeric tabular-nums">
+                {count}<span className="sr-only"> items</span>
+              </span>
+            )}
+          </span>
+          {label}
+        </NavLink>
+      ))}
+    </nav>
   )
 }

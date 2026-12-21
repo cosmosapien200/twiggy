@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -5,11 +6,14 @@ import { toast } from 'sonner'
 import { ApiError, messageOf, request } from '@/api/client'
 import { isFinished, orderQuery, queryClient } from '@/api/queries'
 import type { Order } from '@/api/types'
+import flying from '@/assets/flying.webp'
+import picnic from '@/assets/picnic.webp'
 import { BillSummary, OrderLines } from '@/components/bill'
 import { ErrorState, Loading } from '@/components/states'
-import { TwigProgress } from '@/components/twig'
+import { RunProgress } from '@/components/twig'
 import { Button } from '@/components/ui/button'
 import { useCartActions } from '@/features/cart-actions-context'
+import { OrderAgainButton } from '@/features/order-again'
 import { formatTime } from '@/lib/format'
 import { STAGES, STATUS } from '@/lib/order-status'
 import { Narrow } from './menu'
@@ -56,30 +60,31 @@ export function OrderPage() {
   return (
     <>
       <title>{`${status.short} · ${order.restaurant} · Twiggy`}</title>
-      <div className="bg-turmeric pt-6 pb-8">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <p className="font-semibold">{order.restaurant}</p>
-          <div role="status">
-            <h1 className="mt-1 text-4xl font-wide sm:text-5xl">{status.title}</h1>
-            <p className="mt-2 text-lg">{status.text}</p>
-          </div>
-          {order.status !== 'CANCELLED' && (
-            <div className="mt-4">
-              <TwigProgress stages={STAGES.map((stage) => STATUS[stage].short)} reached={STAGES.indexOf(order.status)} />
+      <div className="mx-auto max-w-[72rem] px-4 pt-5 sm:px-6">
+        <div className="grid gap-x-8 gap-y-5 overflow-hidden rounded-xl bg-turmeric lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <img src={order.status === 'DELIVERED' ? picnic : flying} alt="" width={1600} height={800} className={cn('h-44 w-full object-cover sm:h-64 lg:h-full lg:max-h-88', order.status === 'CANCELLED' && 'hidden')} />
+          <div className="p-5 lg:py-8 lg:pr-8">
+            <p className="font-semibold">{order.restaurant}</p>
+            <div role="status">
+              <h1 className="mt-1 text-4xl font-wide sm:text-5xl">{status.title}</h1>
+              <p className="mt-2 text-lg">{status.text}</p>
             </div>
-          )}
-          {!isFinished(order) && (
-            <p className="mt-6 max-w-prose">
-              Deliveries are sped up for this demo and take 3 minutes. The real estimate was {order.eta_minutes} minutes.
-            </p>
-          )}
-          {error && <p role="alert" className="mt-3 font-semibold">We can't get updates right now. We'll keep trying.</p>}
-          {order.can_cancel && (
-            <Button size="lg" variant="outline" className="mt-5 border-primary bg-transparent hover:bg-foreground/10" disabled={cancelling} onClick={() => void cancel()}>
-              {cancelling ? 'Cancelling…' : 'Cancel order'}
-            </Button>
-          )}
+            {!isFinished(order) && (
+              <p className="mt-3 max-w-prose text-[0.95rem]">
+                Deliveries are sped up for this demo and take 3 minutes. The real estimate was {order.eta_minutes} minutes.
+              </p>
+            )}
+            {error && <p role="alert" className="mt-3 font-semibold">We can't get updates right now. We'll keep trying.</p>}
+            {order.can_cancel && (
+              <Button size="lg" variant="outline" className="mt-4 border-foreground bg-transparent hover:bg-foreground/10" disabled={cancelling} onClick={() => void cancel()}>
+                {cancelling ? 'Cancelling…' : 'Cancel order'}
+              </Button>
+            )}
+          </div>
         </div>
+        {order.status !== 'CANCELLED' && (
+          <div className="mt-6"><RunProgress stages={STAGES.map((stage) => STATUS[stage].short)} reached={STAGES.indexOf(order.status)} /></div>
+        )}
       </div>
       <Narrow>
         <dl className="grid gap-4 sm:grid-cols-2">
@@ -91,7 +96,8 @@ export function OrderPage() {
         <OrderLines lines={order.items} />
         <div className="mt-4"><BillSummary bill={order.bill} totalLabel="Total" /></div>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Button size="lg" asChild><Link to="/">Find more food</Link></Button>
+          {isFinished(order) && <OrderAgainButton order={order} />}
+          <Button size="lg" variant={isFinished(order) ? 'outline' : 'default'} asChild><Link to="/">Find more food</Link></Button>
           <Button size="lg" variant="outline" asChild><Link to="/orders">All orders</Link></Button>
         </div>
       </Narrow>

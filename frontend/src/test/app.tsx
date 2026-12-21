@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { queryClient } from '@/api/queries'
-import type { Cart, Dish, Menu, Preview } from '@/api/types'
+import type { Cart, Dish, Menu, Preview, SearchResult } from '@/api/types'
 import { startSession } from '@/lib/session'
 import { router } from '@/router'
 
@@ -14,11 +14,13 @@ export interface Call { route: string; body: Record<string, unknown> | null }
 /** Render the real app against a scripted API. Routes look like "POST /cart/items". */
 export function openApp(path: string, routes: Record<string, Handler>) {
   const calls: Call[] = []
+  const queries: string[] = []
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const route = `${init.method} ${url.replace(/^\/api/, '').replace(/\?.*/, '')}`
     const body = init.body ? JSON.parse(init.body as string) : null
     calls.push({ route, body })
+    queries.push(url)
     const reply = (routes[route] ?? defaults[route])?.(body) ?? { status: 404, body: { detail: route } }
     if (reply === 'offline') throw new TypeError('Failed to fetch')
     return new Response(JSON.stringify(reply.body ?? null), { status: reply.status ?? 200 })
@@ -28,7 +30,7 @@ export function openApp(path: string, routes: Record<string, Handler>) {
   const memory = createMemoryRouter(router.routes, { initialEntries: [path] })
   render(<QueryClientProvider client={queryClient}><RouterProvider router={memory} /></QueryClientProvider>)
   const sent = (route: string) => calls.filter((call) => call.route === route).map(({ body }) => body)
-  return { sent, router: memory }
+  return { sent, queries, router: memory }
 }
 
 export const emptyCart: Cart = { restaurant: null, items: [], item_total: 0 }
@@ -65,9 +67,17 @@ export const previewOf = (id: string, total: number, minutes = 10): Preview => (
   delivery_address: 'Bengaluru', eta_minutes: 20, over_default_budget: false,
 })
 
+export const resultOf = (): SearchResult => ({
+  restaurant: menu.restaurant,
+  dishes: [{ ...dish, total: 119 }],
+  matching_dishes: 1, from_price: 100, from_minutes: 20,
+})
+
 const defaults: Record<string, Handler> = {
   'GET /cart': () => ({ body: emptyCart }),
   'GET /orders': () => ({ body: [] }),
+  'GET /restaurants/dish-types': () => ({ body: [{ name: 'Salad', restaurants: 1 }] }),
+  'GET /restaurants': () => ({ body: { results: [resultOf()], matching_restaurants: 1 } }),
   'GET /restaurants/R007/menu': () => ({ body: menu }),
   'GET /profile': () => ({
     body: { diet: 'nonveg', allergens: ['peanut'], city: 'Bengaluru', address: null, latitude: null, longitude: null, default_budget: null },
@@ -77,7 +87,7 @@ const defaults: Record<string, Handler> = {
 export const orderOf = (id: string) => {
   const { items, bill } = previewOf(id, 119)
   return {
-    id, status: 'DELIVERED', can_cancel: false, restaurant: 'Lotus House', items, bill,
+    id, status: 'DELIVERED' as const, can_cancel: false, restaurant_id: 'R007', restaurant: 'Lotus House', items, bill,
     delivery_address: 'Bengaluru', eta_minutes: 20, placed_at: new Date().toISOString(), cancelled_at: null,
   }
 }

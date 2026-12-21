@@ -6,6 +6,7 @@
       "name": "twiggy-frontend",
       "dependencies": {
         "@fontsource-variable/anek-latin": "^5.3.1",
+        "@fontsource-variable/baloo-2": "^5.3.1",
         "@tanstack/react-query": "^5.108.9",
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.2",
@@ -108,6 +109,8 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
     "@fontsource-variable/anek-latin": ["@fontsource-variable/anek-latin@5.3.1", "", {}, "sha512-lDmFd9E4p4hd9d7gB/2MTGTHrXElLiT/uJQ/tVaBCGjA7A95l00i3DusqIStikvd+f7+J3cvwIMEwa1JXT51Yw=="],
+
+    "@fontsource-variable/baloo-2": ["@fontsource-variable/baloo-2@5.3.1", "", {}, "sha512-Hb/tOhwssg0B8uYDTqnqHDcLrOukyTsCDQJMwroGfKg55OnelriNvXiokHxwuru9HELliwkSUPwLshjLY+EosQ=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 
