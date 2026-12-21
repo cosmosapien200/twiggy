@@ -30,6 +30,9 @@ class SearchInput(BaseModel):
     )
     max_eta_minutes: int | None = Field(None, gt=0, le=1000)
     include_closed: bool = False
+    include_unsafe: bool = Field(
+        False, description="Also find dishes that aren't safe for this user, with the reason"
+    )
     sort_by: SortBy = SortBy.RATING
     limit: int = Field(10, ge=1, le=50)
 
@@ -65,6 +68,7 @@ class DishOutput(BaseModel):
     price: float  # rupees
     rating: float | None
     eta_minutes: int
+    unsafe_reason: str | None  # null means it is safe for this user
 
 
 class FoundDish(DishOutput):
@@ -82,10 +86,6 @@ class SearchOutput(BaseModel):
     matching_restaurants: int
 
 
-class MenuDish(DishOutput):
-    unsafe_reason: str | None  # why this user can't order it
-
-
 class MenuOutput(BaseModel):
     restaurant: RestaurantSummary
-    dishes: list[MenuDish]
+    dishes: list[DishOutput]

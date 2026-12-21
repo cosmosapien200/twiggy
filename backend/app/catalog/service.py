@@ -92,4 +92,5 @@ def unsafe_reason(dish: Dish, diet: Diet, avoid: Collection[Allergen]) -> str | 
         is_jain=dish.is_jain,
         allergens=[row.allergen for row in dish.allergens],
         allergens_known=dish.allergens_known,
+        text=f"{dish.name} {dish.description or ''}",
     )

@@ -23,8 +23,8 @@ from app.pricing.service import (
 )
 from app.profile.service import get_customer
 from app.search.schemas import (
+    DishOutput,
     FoundDish,
-    MenuDish,
     MenuOutput,
     RestaurantSummary,
     SearchInput,
@@ -36,8 +36,13 @@ from app.search.schemas import (
 DISHES_PER_RESTAURANT = 5
 
 
-async def search(session: AsyncSession, user_id: UUID, wanted: SearchInput) -> SearchOutput:
-    """Find dishes this user can safely order, grouped by restaurant."""
+async def search(
+    session: AsyncSession, user_id: UUID, wanted: SearchInput, *, allow_unsafe: bool = False
+) -> SearchOutput:
+    """Find dishes this user can order, grouped by restaurant.
+
+    Only the web app may set allow_unsafe. Without it, include_unsafe is ignored.
+    """
     now = clock.now()
     customer = await get_customer(session, user_id)
     tiers = await load_fee_tiers(session)
@@ -72,7 +77,8 @@ async def search(session: AsyncSession, user_id: UUID, wanted: SearchInput) -> S
 
         if delivery.fee_paise is None or not (wanted.include_closed or is_open(restaurant, now)):
             continue
-        if unsafe_reason(dish, customer.diet, customer.allergens):
+        reason = unsafe_reason(dish, customer.diet, customer.allergens)
+        if reason and not (allow_unsafe and wanted.include_unsafe):
             continue
         eta = dish.prep_minutes + delivery.travel_minutes
         if wanted.max_eta_minutes is not None and eta > wanted.max_eta_minutes:
@@ -81,7 +87,7 @@ async def search(session: AsyncSession, user_id: UUID, wanted: SearchInput) -> S
         total = make_bill([line], restaurant.id, delivery.fee_paise, offers).total_paise
         if wanted.max_total is not None and total > wanted.max_total * 100:
             continue
-        found[restaurant.id].append(FoundDish(**_describe(dish, eta), total=rupees(total)))
+        found[restaurant.id].append(FoundDish(**_describe(dish, eta, reason), total=rupees(total)))
 
     results = [
         SearchResult(
@@ -102,16 +108,19 @@ async def search(session: AsyncSession, user_id: UUID, wanted: SearchInput) -> S
 
 
 async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: int) -> MenuOutput:
-    """Return the full menu, marking the dishes this user can't have."""
+    """Return the full menu, marking the dishes that aren't safe for this user."""
     customer = await get_customer(session, user_id)
     restaurant = await get_restaurant_with_menu(session, restaurant_id)
     delivery = plan_delivery(await load_fee_tiers(session), restaurant, customer.location)
     return MenuOutput(
         restaurant=_summarise(restaurant, delivery, is_open(restaurant, clock.now())),
         dishes=[
-            MenuDish(
-                **_describe(dish, dish.prep_minutes + delivery.travel_minutes),
-                unsafe_reason=unsafe_reason(dish, customer.diet, customer.allergens),
+            DishOutput(
+                **_describe(
+                    dish,
+                    dish.prep_minutes + delivery.travel_minutes,
+                    unsafe_reason(dish, customer.diet, customer.allergens),
+                )
             )
             for dish in sorted(restaurant.dishes, key=lambda dish: (dish.cuisine, dish.name))
             if dish.is_available
@@ -151,7 +160,7 @@ def _summarise(restaurant: Restaurant, delivery: Delivery, open_now: bool) -> Re
     )
 
 
-def _describe(dish: Dish, eta_minutes: int) -> dict:
+def _describe(dish: Dish, eta_minutes: int, unsafe_reason: str | None) -> dict:
     return {
         "id": dish.id,
         "name": dish.name,
@@ -165,4 +174,5 @@ def _describe(dish: Dish, eta_minutes: int) -> dict:
         "price": rupees(dish.price_paise),
         "rating": dish.rating,
         "eta_minutes": eta_minutes,
+        "unsafe_reason": unsafe_reason,
     }

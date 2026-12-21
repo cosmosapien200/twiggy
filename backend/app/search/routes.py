@@ -15,7 +15,7 @@ router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 async def search_restaurants(
     wanted: Annotated[SearchInput, Query()], user: CurrentUser, session: Session
 ) -> SearchOutput:
-    return await service.search(session, user.id, wanted)
+    return await service.search(session, user.id, wanted, allow_unsafe=True)
 
 
 @router.get("/{restaurant_id}/menu")

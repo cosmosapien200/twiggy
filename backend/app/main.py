@@ -52,7 +52,10 @@ async def health() -> dict[str, str]:
 async def handle_app_error(request: Request, error: AppError) -> JSONResponse:
     status_code = STATUS_CODES[type(error)]
     headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else None
-    return JSONResponse({"detail": error.message}, status_code=status_code, headers=headers)
+    body: dict[str, str | int] = {"detail": error.message}
+    if isinstance(error, UnsafeDishError):
+        body |= {"dish_id": error.dish_id, "warning": error.warning}
+    return JSONResponse(body, status_code=status_code, headers=headers)
 
 
 @api.exception_handler(RequestValidationError)

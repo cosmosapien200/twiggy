@@ -24,6 +24,7 @@ params:query {
   ~max_total: 300
   ~max_eta_minutes: 45
   ~include_closed: false
+  ~include_unsafe: true
   sort_by: rating
   limit: 10
 }
@@ -43,5 +44,6 @@ docs {
   Private. Searches for dishes this user can safely order.
   Saves the first result's restaurant id and dish id for the menu and cart requests.
   Optional filters are disabled (~); remove the ~ to enable one.
-  sort_by: rating | eta | price. Unsafe dishes never appear here.
+  sort_by: rating | eta | price. Unsafe dishes only appear with include_unsafe.
+  They have an unsafe_reason, and adding one needs accept_warning.
 }

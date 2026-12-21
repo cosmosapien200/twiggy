@@ -32,5 +32,8 @@ class CartItem(Base):
         ForeignKey("dishes.id", ondelete="CASCADE"), primary_key=True
     )
     quantity: Mapped[int]
+    # The safety warning the user accepted for this dish. If the warning changes, they must accept
+    # the new one.
+    accepted_warning: Mapped[str | None]
 
     cart: Mapped[Cart] = relationship(back_populates="items")

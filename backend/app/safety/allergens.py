@@ -1,4 +1,5 @@
-from collections.abc import Iterable
+import re
+from collections.abc import Collection, Iterable
 
 from app.safety.types import Allergen
 
@@ -27,6 +28,7 @@ _ALIASES: dict[str, set[Allergen]] = {
     "wheat": {Allergen.GLUTEN},
 }
 _KNOWN = {allergen.value: {allergen} for allergen in Allergen} | _ALIASES
+_PLANT_MILK = re.compile(r"\b(almond|cashew|coconut|oat|soya?)[ -]milk\b")
 
 
 def parse_allergens(labels: Iterable[str]) -> set[Allergen]:
@@ -37,9 +39,24 @@ def parse_allergens(labels: Iterable[str]) -> set[Allergen]:
     found: set[Allergen] = set()
     for label in labels:
         name = "_".join(label.lower().replace("-", " ").replace("_", " ").split())
-        match = _KNOWN.get(name) or _KNOWN.get(name.removesuffix("s"))
+        match = _find(name)
         if match is None:
             supported = ", ".join(sorted(Allergen))
             raise ValueError(f"Unknown allergen {label!r}. Supported: {supported}")
         found |= match
     return found
+
+
+def unlisted_mentions(text: str, listed: Collection[Allergen]) -> list[str]:
+    """Return the words in a dish's text that name an allergen missing from its list.
+
+    A vague word such as "nuts" is fine if the list has anything it could mean. "Peanut-free" still
+    counts as a mention: a false alarm is safer than trusting text anyone could have written.
+    """
+    text = _PLANT_MILK.sub(r"\1", text.lower())  # coconut milk isn't dairy
+    words = set(re.findall(r"[a-z]+", text))
+    return sorted(word for word in words if (match := _find(word)) and not match & set(listed))
+
+
+def _find(name: str) -> set[Allergen] | None:
+    return _KNOWN.get(name) or _KNOWN.get(name.removesuffix("s"))

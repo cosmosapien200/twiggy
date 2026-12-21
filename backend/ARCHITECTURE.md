@@ -108,7 +108,7 @@ Bill: `total = items + delivery fee - discount`.
 - The database applies the simple filters. Safety, opening hours, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
 - **ETA** = prep time + travel time. Travel is the straight-line distance plus 30%, at 20 km/h. For a cart, the slowest dish's prep time counts.
 - `max_total` is for one portion, including delivery and automatic offers.
-- Unsafe dishes never appear. A menu shows them with the reason, so the user can see why.
+- Unsafe dishes are left out unless the web app asks for them with `include_unsafe`. A menu always shows them, with the reason.
 
 ### From cart to order
 
@@ -124,6 +124,13 @@ If a dish's price changes after the preview, the user pays the price they confir
 
 `orders/status.py` plans every stage when an order is placed: accepted after 20 seconds, preparing after 1 minute, out for delivery after 2, delivered after 3. The status is worked out from the clock when someone asks. Orders can be cancelled until they are out for delivery.
 
+### Unsafe dishes
+
+A dish is unsafe if it doesn't fit the user's diet, contains one of their allergens, or might. `why_unsafe` in `safety/rules.py` decides, and lists every reason.
+
+- **Web app:** adding an unsafe dish fails with the `warning`. If the user accepts it, the web app sends the same text back in `accept_warning`, and it is saved in `cart_items.accepted_warning`. Every later check compares it with the current warning, so a new allergy needs a new confirmation. The order keeps the warning too.
+- **Agents:** service functions refuse unsafe dishes unless called with `allow_unsafe=True`. Only the web app's routes do that. The MCP server must never pass it. Without it, dishes the user accepted in the web app are refused too, because both share one cart.
+
 ## Rules
 
 | # | Rule | Checked by |
@@ -135,5 +142,6 @@ If a dish's price changes after the preview, the user pays the price they confir
 | 5 | Routes require login unless they are explicitly marked public. | Tests |
 | 6 | Service functions for private data take a `user_id`, and their queries filter by it. | Tests |
 | 7 | Diet and allergen rules exist only in `safety/`. | Review |
+| 8 | Only the web app's routes pass `allow_unsafe=True`. The MCP server and Genie never do. | Review |
 
 The import-linter checks are set up in `pyproject.toml`. A test calls every route without a token, so making one public means adding it to that test's list.
