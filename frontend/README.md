@@ -2,7 +2,7 @@
 
 React, Vite, TypeScript, Tailwind, shadcn/ui and TanStack Query, with Bun for packages.
 
-**This is not the final UI.** It is a working skeleton, built to verify the functionality against the backend. The theme and feel of the site will be revamped later. The behaviour in [REQUIREMENTS.md](REQUIREMENTS.md) must survive that.
+People pick a restaurant, or a kind of dish and then a restaurant, and order from its menu. [REDESIGN.md](REDESIGN.md) describes the look and layout. The behaviour in [REQUIREMENTS.md](REQUIREMENTS.md) is required.
 
 ## Run it
 
@@ -35,10 +35,15 @@ When deployed, the host must send `/api` to the backend, and every other unknown
 |---|---|
 | `src/api/` | The API client, generated types and queries |
 | `src/features/cart-actions.tsx` | Every cart change, including the unsafe food popup |
-| `src/features/` | Pieces shared by several screens: dish rows, cart, profile fields |
+| `src/features/` | Pieces shared by several screens: restaurant cards, dish cards, filters, cart, profile fields |
 | `src/pages/` | One file per screen |
+| `src/assets/dishes/` | Pictures of dishes, see below |
 | `src/components/ui/` | shadcn/ui components |
 | `src/test/` | Tests that run the real app against a scripted API |
+
+## Dish pictures
+
+Put images in `src/assets/dishes/`, named after the dish: `masala-dosa.webp` is used for every Masala Dosa, whatever its size. A shorter name such as `dosa.webp` covers every dosa without its own picture. Dishes with no image get a drawing, so images can be added a few at a time. Square images with the food in the centre work best, because the home page crops them to a circle.
 
 ## Rules
 

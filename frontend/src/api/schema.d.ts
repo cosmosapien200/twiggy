@@ -167,6 +167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/dish-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Dish Types */
+        get: operations["list_dish_types_api_restaurants_dish_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{restaurant_id}/menu": {
         parameters: {
             query?: never;
@@ -437,6 +454,16 @@ export interface components {
             unsafe_reason: string | null;
         };
         /**
+         * DishType
+         * @description A kind of dish people crave, such as "Dosa". Its name works as the search's `dish`.
+         */
+        DishType: {
+            /** Name */
+            name: string;
+            /** Restaurants */
+            restaurants: number;
+        };
+        /**
          * EvalProfile
          * @description The contest's contract for POST /api/eval/token.
          */
@@ -545,6 +572,8 @@ export interface components {
             can_cancel: boolean;
             /** Restaurant */
             restaurant: string;
+            /** Restaurant Id */
+            restaurant_id: string;
             /** Items */
             items: components["schemas"]["OrderLine"][];
             bill: components["schemas"]["BillOutput"];
@@ -678,6 +707,10 @@ export interface components {
             dishes: components["schemas"]["FoundDish"][];
             /** Matching Dishes */
             matching_dishes: number;
+            /** From Price */
+            from_price: number;
+            /** From Minutes */
+            from_minutes: number;
         };
         /** SignupInput */
         SignupInput: {
@@ -694,7 +727,7 @@ export interface components {
          * SortBy
          * @enum {string}
          */
-        SortBy: "rating" | "eta" | "price";
+        SortBy: "rating" | "eta" | "price" | "distance";
         /** TokenOutput */
         TokenOutput: {
             /** Token */
@@ -993,6 +1026,8 @@ export interface operations {
             query?: {
                 /** @description Part of a dish or restaurant name */
                 query?: string | null;
+                /** @description Part of a dish name, such as a dish type */
+                dish?: string | null;
                 cuisine?: string | null;
                 veg_only?: boolean;
                 /** @description The restaurant's rating */
@@ -1031,6 +1066,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_dish_types_api_restaurants_dish_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DishType"][];
                 };
             };
         };

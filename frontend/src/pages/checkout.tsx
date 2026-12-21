@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, messageOf, request, serverNow } from '@/api/client'
-import { cartQuery, ordersQuery, queryClient, refreshCart, useProfile } from '@/api/queries'
+import { cartQuery, ordersQuery, queryClient, refreshCart, useCart, useProfile } from '@/api/queries'
 import type { Order, Preview } from '@/api/types'
 import { BillSummary, OrderLines } from '@/components/bill'
 import { UnsafeTag } from '@/components/food'
@@ -9,6 +9,7 @@ import { ErrorState, Loading, Notice, PageTitle } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { useCartActions } from '@/features/cart-actions-context'
 import { TextField } from '@/features/profile-fields'
+import { couponsToTry, forgetCoupon, savedCoupon } from '@/lib/offers'
 import { rupees } from '@/lib/format'
 
 type Phase =
@@ -118,6 +119,7 @@ function useCheckout() {
   }
 
   const finish = (order: Order) => {
+    forgetCoupon()
     queryClient.setQueryData(['order', order.id], order)
     void queryClient.invalidateQueries({ queryKey: cartQuery.queryKey })
     void queryClient.invalidateQueries({ queryKey: ordersQuery.queryKey })
@@ -292,7 +294,9 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
 
 function CouponForm({ checkout }: { checkout: ReturnType<typeof useCheckout> }) {
   const { coupon, couponError, phase } = checkout
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(savedCoupon)
+  const { data: cart } = useCart()
+  const ideas = couponsToTry(cart).filter((idea) => idea.code !== code)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (code.trim()) void checkout.applyCoupon(code.trim())
@@ -306,6 +310,8 @@ function CouponForm({ checkout }: { checkout: ReturnType<typeof useCheckout> }) 
     )
   }
   return (
+    <section aria-labelledby="coupon" className="space-y-3">
+    <h2 id="coupon" className="text-xl font-bold">Have a coupon?</h2>
     <form onSubmit={submit} className="flex max-w-md items-start gap-2">
       <TextField
         className="flex-1" label="Coupon code" autoComplete="off" autoCapitalize="characters" maxLength={50}
@@ -313,5 +319,17 @@ function CouponForm({ checkout }: { checkout: ReturnType<typeof useCheckout> }) 
       />
       <Button type="submit" variant="outline" className="mt-[1.875rem] h-11 border-input" disabled={phase !== 'idle' || !code.trim()}>Apply</Button>
     </form>
+    {ideas.length > 0 && (
+      <ul className="flex flex-wrap gap-2">
+        {ideas.map((idea) => (
+          <li key={idea.code}>
+            <Button type="button" variant="outline" className="h-auto min-h-10 border-dashed border-ember text-base whitespace-normal" onClick={() => setCode(idea.code)}>
+              <strong>{idea.code}</strong> {idea.title}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    )}
+    </section>
   )
 }

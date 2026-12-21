@@ -19,7 +19,7 @@ test('a menu tags unsafe dishes with the reason, and never calls unknown allerge
 test('descriptions are shown as plain text', async () => {
   openApp('/restaurants/R007', {})
   expect((await screen.findAllByText(/<img src=x/)).length).toBeGreaterThan(0)
-  expect(document.querySelector('img')).toBeNull()
+  expect(document.querySelector('img[src="x"], img[onerror]')).toBeNull()
 })
 
 test('cancelling the popup sends nothing, and Cancel has the focus', async () => {

@@ -1,46 +1,50 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource-variable/anek-latin/standard.css';
+@import '@fontsource-variable/baloo-2';
 
 /* There is only a light theme, so shadcn's dark styles must not follow the system setting. */
 @custom-variant dark (&:is(.dark *));
 
 /*
-  Turmeric and aubergine. Red is only ever used for unsafe food and errors, so it always means
-  "stop and read this". Don't use it for branding, sales or decoration.
+  Mango, amber and warm wood, taken from the mascot. The logo and artwork are partly red, but in the
+  interface red is only ever used for unsafe food and errors, so it always means "stop and read this".
 */
 :root {
   color-scheme: light;
-  --turmeric: #ffc21a;
-  --turmeric-soft: #fff3cf;
-  --background: #ffffff;
-  --foreground: #28102f;
+  --turmeric: #ffc52e;
+  --turmeric-soft: #fff0cf;
+  --background: #fffaf0;
+  --foreground: #3a1508;
   --card: #ffffff;
-  --card-foreground: #28102f;
+  --card-foreground: #3a1508;
   --popover: #ffffff;
-  --popover-foreground: #28102f;
-  --primary: #42174f;
-  --primary-foreground: #ffffff;
-  --secondary: #f3eff4;
-  --secondary-foreground: #28102f;
-  --muted: #f3eff4;
-  --muted-foreground: #685a6d;
-  --accent: #f3eff4;
-  --accent-foreground: #28102f;
-  --destructive: #bf1220;
-  --unsafe: #bf1220;
-  --unsafe-soft: #fdeeee;
-  --leaf: #14753a;
+  --popover-foreground: #3a1508;
+  --primary: #f58a0b;
+  --primary-foreground: #3a1508;
+  --ember: #a84a06; /* orange dark enough for text, icons and switches */
+  --secondary: #fff0cf;
+  --secondary-foreground: #3a1508;
+  --muted: #fff0cf;
+  --muted-foreground: #6f4e3a;
+  --accent: #fff0cf;
+  --accent-foreground: #3a1508;
+  --destructive: #b3101e;
+  --unsafe: #b3101e;
+  --unsafe-soft: #fdecec;
+  --leaf: #2c6e2f;
   --nonveg: #8a3d12;
-  --egg: #a86a00;
-  --border: #e2dae4;
-  --input: #8f8194;
-  --ring: #42174f;
-  --radius: 0.625rem;
+  --egg: #946000;
+  --border: #f0dcc0;
+  --input: #a07a5c;
+  --ring: #3a1508;
+  --radius: 1rem;
 }
 
 @theme inline {
   --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
+  --font-display: 'Baloo 2 Variable', 'Anek Latin Variable', sans-serif;
+  --color-ember: var(--ember);
   --color-turmeric: var(--turmeric);
   --color-turmeric-soft: var(--turmeric-soft);
   --color-unsafe: var(--unsafe);
@@ -94,15 +98,31 @@
   }
 }
 
-/* Anek has a width axis: wide for headings, slightly narrow for dense dish details. */
+/* Baloo is rounded like the logo's lettering. Anek's width axis narrows dense dish details. */
 @utility font-wide {
-  font-stretch: 118%;
-  font-weight: 750;
-  letter-spacing: -0.018em;
-  line-height: 1.04;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.02;
 }
 @utility font-snug {
   font-stretch: 92%;
+}
+
+@utility scroll-row {
+  position: relative; /* or hidden labels inside would widen the page */
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@keyframes wag {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-7deg); }
+  75% { transform: rotate(7deg); }
+}
+@utility animate-wag {
+  animation: wag 0.45s ease-in-out 3;
 }
 
 @media (prefers-reduced-motion: reduce) {

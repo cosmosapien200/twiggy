@@ -189,6 +189,42 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** A list with one gap may have others, and we no longer warn everyone about that.
 
+### 18. The web app is restaurant first
+**Date:** 2026-12-22
+
+**Decision:** Home lists nearby restaurants, and dishes are added from a restaurant's menu. A row of round dish pictures, such as Dosa, leads to the nearest restaurants that sell that dish. The app sorts by distance; the API's own default stays rating.
+
+**Why:** A cart holds one restaurant, so a page of loose dishes from many places leads people into clearing their cart. This is also how the delivery apps people know work.
+
+**Trade-offs:** The kinds of dish are a short list in the code (`DISH_TYPES`), so a new kind has to be added by hand. The list leaves out whatever can't be delivered to the user right now.
+
+### 19. Look of the web app
+**Date:** 2026-12-22
+
+**Decision:** A mango and orange theme with Twiggy the wooden puppy, Baloo 2 for headings and Anek Latin for text. Every kind of dish has a picture: our own image if there is one, or a drawing. Text on orange is brown, not white. Red is only for unsafe food and errors, except inside the artwork and logo.
+
+**Why:** It matches the project's artwork, and pictures make a menu quicker to scan. White text on this orange is too hard to read.
+
+**Trade-offs:** A picture shows the kind of dish, not that restaurant's version of it. There is only a light theme.
+
+### 20. When Genie may place an order
+**Date:** 2026-12-22
+
+**Decision:** Genie shows the order and its total, then asks. If the total is ₹2,000 or less, a typed or spoken "yes" is enough for it to place the order. Above that, only the user can, by pressing "Place order". The backend must enforce the limit, not the prompt. This isn't built yet.
+
+**Why:** Ordering by voice should work without touching the screen, but a large order deserves a deliberate press. The contest tests both confirming before an order and asking again above ₹2,000.
+
+**Trade-offs:** A misheard "yes" can place a small order. It can be cancelled until it is out for delivery.
+
+### 21. MCP server first, then Genie on a local model
+**Date:** 2026-12-22
+
+**Decision:** Build and test the MCP server before starting on the Genie agent. For now, Genie will use Qwen4 35B A3B, running on the project owner's own computer.
+
+**Why:** There is no budget for a paid AI provider. Testing the MCP server on its own first means that later problems can be traced to either the tools or the agent.
+
+**Trade-offs:** Genie only works while that computer is on and the app can reach it, so the live site will need another answer. A small local model may also use the tools less reliably than a large one, so the backend has to enforce every rule itself.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
@@ -197,7 +233,6 @@ Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 
 - **Web app routing:** React Router, which decision 9 doesn't mention. Search filters live in the address bar, so a search can be shared or reloaded.
-- **Web app look:** still to be designed. The current theme is a placeholder on a working skeleton, and needs a revamp. Worth keeping: red only for unsafe food and errors, so that it always means "stop and read this".
 - **App hosting:** Google Cloud Run or Render.
 - **MCP server:** the official Python MCP SDK, served from the same app as the API.
-- **Genie agent:** a small tool-calling loop we write ourselves. The LLM provider is still to be chosen.
+- **Genie agent:** a small tool-calling loop we write ourselves. Decision 21 covers the model.

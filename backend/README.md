@@ -70,6 +70,7 @@ It is always the same, and has traps the real files don't, such as dishes with u
 | `GET /api/profile` | Yes | Show the profile |
 | `PUT /api/profile` | Yes | Replace the whole profile |
 | `GET /api/restaurants` | Yes | Search for dishes the user can safely order, or all dishes with `include_unsafe` |
+| `GET /api/restaurants/dish-types` | Yes | List the kinds of dish the user can order now, such as Dosa |
 | `GET /api/restaurants/{id}/menu` | Yes | Show a full menu, marking unsafe dishes |
 | `GET /api/cart` | Yes | Show the cart |
 | `DELETE /api/cart` | Yes | Empty the cart |

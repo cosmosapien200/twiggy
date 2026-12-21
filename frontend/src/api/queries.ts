@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { onSessionChange } from '@/lib/session'
 import { ApiError, request } from './client'
-import type { Cart, Menu, Order, Profile, SearchOutput, User } from './types'
+import type { Cart, DishType, Menu, Order, Profile, SearchOutput, User } from './types'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -65,11 +65,20 @@ export const orderQuery = (id: string) =>
 export const useCart = () => useQuery(cartQuery)
 export const useProfile = () => useQuery(profileQuery)
 
-export const useMenu = (id: string) =>
-  useQuery({
+export const menuQuery = (id: string) =>
+  queryOptions({
     queryKey: ['menu', id],
     queryFn: ({ signal }) =>
       request<Menu>('GET', `/restaurants/${encodeURIComponent(id)}/menu`, { signal }),
+  })
+export const useMenu = (id: string) => useQuery(menuQuery(id))
+
+/** Only kinds of dish this user can order now, so none of them leads to an empty page. */
+export const useDishTypes = () =>
+  useQuery({
+    queryKey: ['search', 'dish-types'], // like search, it depends on the profile
+    queryFn: ({ signal }) => request<DishType[]>('GET', '/restaurants/dish-types', { signal }),
+    staleTime: 5 * 60_000,
   })
 
 export const useSearch = (params: string) =>

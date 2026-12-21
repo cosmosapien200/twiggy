@@ -13,7 +13,8 @@ from app.safety.types import Allergen, Diet, FoodType
 
 @dataclass(frozen=True)
 class DishFilter:
-    text: str | None = None
+    text: str | None = None  # in the dish or restaurant name
+    dish: str | None = None  # in the dish name only
     cuisine: str | None = None
     veg_only: bool = False
     min_rating: float | None = None  # the restaurant's rating
@@ -36,6 +37,8 @@ async def find_dishes(session: AsyncSession, city: str, wanted: DishFilter) -> l
                 Restaurant.name.icontains(wanted.text, autoescape=True),
             )
         )
+    if wanted.dish:
+        query = query.where(Dish.name.icontains(wanted.dish, autoescape=True))
     if wanted.cuisine:
         query = query.where(
             func.lower(func.coalesce(Dish.cuisine, Restaurant.cuisine)) == wanted.cuisine.lower()

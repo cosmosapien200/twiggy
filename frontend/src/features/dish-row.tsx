@@ -3,35 +3,33 @@ import { LoaderCircle, Minus, Plus, Star, Trash2 } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useCart } from '@/api/queries'
 import type { Dish, Restaurant } from '@/api/types'
+import { DishArt } from '@/components/dish-art'
 import { FoodMark, Spice, UnsafeTag } from '@/components/food'
 import { Button } from '@/components/ui/button'
 import { MAX_QUANTITY } from '@/lib/constants'
 import { allergenList, rupees } from '@/lib/format'
 import { useCartActions } from './cart-actions-context'
 
-/** `total` is only known in search: one portion with delivery and automatic offers. */
-export function DishRow({
-  dish, restaurant, total, headingLevel: Heading = 'h3',
-}: { dish: Dish; restaurant: Restaurant; total?: number; headingLevel?: 'h3' | 'h4' }) {
+/** A dish on a menu: picture on the left, everything needed to decide on the right. */
+export function DishRow({ dish, restaurant }: { dish: Dish; restaurant: Restaurant }) {
   const unsafe = dish.unsafe_reason !== null
   const canAdd = restaurant.delivery_fee !== null // a closed restaurant only blocks checkout
   return (
-    <li className={cn('flex gap-4 py-4', unsafe && '-mx-3 rounded-lg bg-unsafe-soft px-3')}>
-      <div className="min-w-0 flex-1">
+    <li className={cn('flex min-w-0 gap-3.5 rounded-xl border bg-card p-3', unsafe && 'border-unsafe/40 bg-unsafe-soft')}>
+      <DishArt name={dish.name} className="size-24 shrink-0 rounded-lg" />
+      <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start gap-2">
           <FoodMark type={dish.food_type} className="mt-[0.2rem]" />
-          <Heading className="text-lg leading-snug font-bold">{dish.name}</Heading>
+          <h3 className="text-[1.05rem] leading-snug font-bold">{dish.name}</h3>
         </div>
-        {unsafe && <UnsafeTag reason={dish.unsafe_reason!} className="mt-1.5" />}
-        {dish.description && (
-          <p className="mt-1 line-clamp-2 text-muted-foreground">{dish.description}</p>
-        )}
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.95rem] font-snug">
+        {unsafe && <UnsafeTag reason={dish.unsafe_reason!} className="mt-1" />}
+        {dish.description && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{dish.description}</p>}
+        <ul className="mt-1 flex flex-wrap gap-x-3 text-[0.95rem] font-snug">
           {dish.rating !== null && <li><Rating value={dish.rating} /></li>}
           <li>{dish.eta_minutes} min</li>
           {dish.spice_level !== null && <li><Spice level={dish.spice_level} /></li>}
           {dish.is_jain && <li>Jain</li>}
-          <li className={dish.allergens_known ? '' : 'font-bold'}>
+          <li className={dish.allergens_known ? 'text-muted-foreground' : 'font-bold'}>
             {!dish.allergens_known
               ? 'Allergens not confirmed'
               : dish.allergens.length > 0
@@ -41,20 +39,10 @@ export function DishRow({
               `, lists ${allergenList(dish.allergens)}`}
           </li>
         </ul>
-      </div>
-      <div className="flex w-28 shrink-0 flex-col items-end gap-2.5 text-right">
-        <p className="leading-tight tabular-nums">
-          <span className="text-lg font-bold">{rupees(total ?? dish.price)}</span>
-          {total !== undefined && (
-            <>
-              <span className="block text-sm">delivered</span>
-              {total !== dish.price && (
-                <span className="block text-sm text-muted-foreground">Dish {rupees(dish.price)}</span>
-              )}
-            </>
-          )}
-        </p>
-        <DishControl dish={dish} restaurant={restaurant} disabled={!canAdd} />
+        <div className="mt-auto flex items-center justify-between gap-3 pt-2">
+          <p className="text-xl font-wide tabular-nums">{rupees(dish.price)}</p>
+          <DishControl dish={dish} restaurant={restaurant} disabled={!canAdd} />
+        </div>
       </div>
     </li>
   )
@@ -98,8 +86,7 @@ function DishControl({
         <Stepper dishId={dish.id} name={dish.name} quantity={quantity} canIncrease={!disabled} />
       ) : (
         <Button
-          variant="outline"
-          className="h-10 w-24 border-primary bg-background text-base font-bold text-primary hover:bg-primary hover:text-primary-foreground"
+          className="h-10 w-24 rounded-full text-base font-bold"
           disabled={disabled}
           aria-disabled={busy}
           aria-label={`Add ${dish.name}`}
@@ -117,12 +104,12 @@ export function Stepper({
 }: { dishId: string; name: string; quantity: number; canIncrease?: boolean }) {
   const { setQuantity, remove, busyDishes } = useCartActions()
   const busy = busyDishes.has(dishId)
-  const button = 'grid size-10 place-items-center outline-none hover:bg-white/15 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-turmeric disabled:opacity-40'
+  const button = 'grid size-10 place-items-center outline-none hover:bg-foreground/10 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-foreground disabled:opacity-40'
   return (
     <div
       role="group"
       aria-label={`Quantity of ${name}`}
-      className={cn('inline-flex items-center overflow-hidden rounded-md bg-primary text-primary-foreground', busy && 'opacity-70')}
+      className={cn('inline-flex items-center overflow-hidden rounded-full bg-primary text-primary-foreground', busy && 'opacity-70')}
     >
       <button
         type="button"

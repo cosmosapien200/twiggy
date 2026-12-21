@@ -122,6 +122,60 @@ async def test_sorting(client, session):
     assert (await search(client, user, sort_by="eta"))[0] == "Dish d3"
 
 
+async def test_sorting_by_distance_puts_the_nearest_first(client, session):
+    await save(
+        session,
+        make_restaurant("r1", rating=5, latitude=12.9716 + 0.03, dishes=[make_dish("d1")]),
+        make_restaurant("r2", rating=1, dishes=[make_dish("d2")]),
+        make_restaurant("r3", rating=3, dishes=[make_dish("d3")]),
+    )
+    user = await new_user(client)
+    # r2 and r3 are equally near, so the better rated one wins.
+    assert await search(client, user, sort_by="distance") == ["Dish d3", "Dish d2", "Dish d1"]
+
+
+async def test_dish_filter_ignores_restaurant_names(client, session):
+    await save(
+        session,
+        make_restaurant("r1", name="Biryani Express", dishes=[make_dish("d1", name="Brownie")]),
+        make_restaurant("r2", dishes=[make_dish("d2", name="Egg Biryani")]),
+    )
+    user = await new_user(client)
+    assert await search(client, user, dish="biryani") == ["Egg Biryani"]
+
+
+async def test_result_shows_its_lowest_price_and_time(client, session):
+    dishes = [make_dish(f"d{n}", rating=5) for n in range(5)]
+    # Rated worst, so it isn't among the five dishes listed.
+    dishes.append(make_dish("d9", rating=1, price_paise=9900, prep_minutes=5))
+    await save(session, make_restaurant(dishes=dishes))
+    user = await new_user(client)
+    result = (await client.get("/api/restaurants", headers=user)).json()["results"][0]
+    assert (result["from_price"], result["from_minutes"]) == (99, 5)
+
+
+async def test_dish_types_are_only_those_the_user_can_order(client, session):
+    await save(
+        session,
+        make_restaurant(
+            "r1",
+            dishes=[
+                make_dish("d1", name="Masala Dosa (Large)"),
+                make_dish("d2", name="Mysore Masala Dosa"),
+                make_dish("d3", name="Fish Fry", food_type="nonveg"),
+                make_dish("d4", name="Gulab Jamun", contains=("dairy",)),
+            ],
+        ),
+        make_restaurant("r2", dishes=[make_dish("d5", name="Rava Dosa")]),
+        make_restaurant("r3", is_open=False, dishes=[make_dish("d6", name="Idli Sambar")]),
+        make_restaurant("r4", latitude=14.0, dishes=[make_dish("d7", name="Pav Bhaji")]),
+        make_restaurant("r5", city="Chennai", dishes=[make_dish("d8", name="Egg Biryani")]),
+    )
+    user = await new_user(client, diet="veg", allergens=["dairy"])
+    response = await client.get("/api/restaurants/dish-types", headers=user)
+    assert response.json() == [{"name": "Dosa", "restaurants": 2}]
+
+
 async def test_menu_shows_every_dish_and_explains_unsafe_ones(client, session):
     dishes = [make_dish("d1", name="Dal"), make_dish("d2", name="Satay", contains=("peanut",))]
     restaurant = make_restaurant(dishes=dishes)
