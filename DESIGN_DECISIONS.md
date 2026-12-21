@@ -132,7 +132,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - The same goes for dishes that don't fit the user's diet.
 - The user accepts the exact warning shown. If it changes, such as after adding an allergy, they are asked again.
 - Search hides unsafe dishes unless the user asks to see them. Menus always show them, tagged.
-- If a dish's name or description mentions one of the user's allergens and its list leaves it out, it is unsafe for them. This text can never make a dish safer.
+- If a dish's name or description mentions one of the user's allergens and its list leaves it out, it is unsafe for them. This text can never make a dish safer. See [decision 17](#17-text-only-counts-against-the-allergen-it-mentions).
 
 **Why:** People order for friends and family, so a complete block would get in their way. A person can read a warning and decide. An agent can misunderstand, or be tricked by text in a menu.
 
@@ -180,11 +180,19 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** Bills are less realistic than a real app's.
 
+### 17. Text only counts against the allergen it mentions
+**Date:** 2026-12-21. Narrows decision 12.
+
+**Decision:** If a dish's name or description mentions an allergen that its list leaves out, the dish is unsafe only for people who avoid that allergen. It used to be unsafe for anyone with an allergy.
+
+**Why:** The contest's dataset has no fish label, so "Fish Fry" lists no allergens. The old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
+
+**Trade-offs:** A list with one gap may have others, and we no longer warn everyone about that.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
-- **Text that mentions an allergen** (changes decision 12): it used to make a dish unsafe for anyone with allergies. Now it only counts for people avoiding that allergen. The dataset has no fish label, so "Fish Fry" lists no allergens, and the old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 
