@@ -13,12 +13,11 @@ class Cart(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
-    offer_id: Mapped[int | None] = mapped_column(ForeignKey("offers.id", ondelete="SET NULL"))
     # Goes up on every change, so a preview of an older cart can't be ordered.
     version: Mapped[int] = mapped_column(server_default=text("1"))
 
     items: Mapped[list["CartItem"]] = relationship(
-        back_populates="cart", cascade="all, delete-orphan"
+        back_populates="cart", cascade="all, delete-orphan", order_by="CartItem.dish_id"
     )
 
 

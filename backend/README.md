@@ -28,6 +28,8 @@ uv sync                       # create .venv and install dependencies
 cp .env.example .env          # local settings
 scripts/db.sh start           # start Postgres and create both databases
 uv run alembic upgrade head   # create the tables
+uv run python -m seed.generate   # write stand-in data to data/synthetic/
+uv run python -m seed.load       # load it into the database
 ```
 
 Then start the API:
@@ -37,6 +39,12 @@ uv run uvicorn app.main:api --reload
 ```
 
 Interactive API docs are at http://localhost:8000/docs.
+
+## Data
+
+We don't have the contest's dataset yet, so `seed/generate.py` makes a stand-in: 120 restaurants and 3,000 dishes in six cities. It is synthetic, and always the same. Some rows are traps on purpose: unknown allergens, closed restaurants and descriptions with hidden instructions.
+
+`seed/load.py` is the only code that knows the file format, so it is what changes when the real files arrive. It stops on any value it doesn't recognise. To reload, add `--replace`, which also **deletes all carts and orders**.
 
 ## API
 
@@ -51,8 +59,20 @@ Interactive API docs are at http://localhost:8000/docs.
 | `POST /api/auth/logout` | Yes | Revoke the token used for this request |
 | `GET /api/profile` | Yes | Show the profile |
 | `PUT /api/profile` | Yes | Replace the whole profile |
+| `GET /api/restaurants` | Yes | Search for dishes the user can safely order |
+| `GET /api/restaurants/{id}/menu` | Yes | Show a full menu, marking unsafe dishes |
+| `GET /api/cart` | Yes | Show the cart |
+| `DELETE /api/cart` | Yes | Empty the cart |
+| `POST /api/cart/items` | Yes | Add a dish |
+| `PUT /api/cart/items/{dish_id}` | Yes | Change a quantity |
+| `DELETE /api/cart/items/{dish_id}` | Yes | Remove a dish |
+| `POST /api/orders/preview` | Yes | Show the final bill and return a confirmation id |
+| `POST /api/orders` | Yes | Place the order, using that confirmation id |
+| `GET /api/orders` | Yes | List recent orders |
+| `GET /api/orders/{id}` | Yes | Track an order |
+| `POST /api/orders/{id}/cancel` | Yes | Cancel an order that hasn't left yet |
 
-Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. Budgets are in whole rupees.
+Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. All money in the API is in rupees.
 
 ### Get a test token
 

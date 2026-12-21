@@ -129,6 +129,9 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
+- **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
+- **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
+
 - **App hosting:** Google Cloud Run or Render.
 - **MCP server:** the official Python MCP SDK, served from the same app as the API.
 - **Genie agent:** a small tool-calling loop we write ourselves. The LLM provider is still to be chosen.

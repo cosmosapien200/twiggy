@@ -1,0 +1,59 @@
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import BaseModel, StringConstraints
+
+from app.orders.status import OrderStatus
+
+CouponCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
+class PreviewInput(BaseModel):
+    coupon_code: CouponCode | None = None
+
+
+class PlaceOrderInput(BaseModel):
+    confirmation_id: UUID
+
+
+class OrderLine(BaseModel):
+    dish_id: int
+    name: str
+    quantity: int
+    unit_price: float  # rupees
+    line_total: float
+
+
+class BillOutput(BaseModel):
+    """In rupees. total = item_total + delivery_fee - discount."""
+
+    item_total: float
+    delivery_fee: float
+    discount: float
+    offer: str | None  # the offer behind the discount
+    total: float
+
+
+class PreviewOutput(BaseModel):
+    confirmation_id: UUID
+    expires_at: datetime
+    restaurant: str
+    items: list[OrderLine]
+    bill: BillOutput
+    delivery_address: str
+    eta_minutes: int
+    over_default_budget: bool
+
+
+class OrderOutput(BaseModel):
+    id: UUID
+    status: OrderStatus
+    can_cancel: bool
+    restaurant: str
+    items: list[OrderLine]
+    bill: BillOutput
+    delivery_address: str
+    eta_minutes: int
+    placed_at: datetime
+    cancelled_at: datetime | None

@@ -47,7 +47,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Features depend one way: orders -> cart -> pricing -> catalog"
 type = "layers"
-layers = ["app.orders", "app.cart", "app.pricing", "app.catalog", "app.locations", "app.safety", "app.core"]
+layers = ["app.orders", "app.cart | app.search", "app.pricing", "app.catalog", "app.locations", "app.safety", "app.core"]
 
 [[tool.importlinter.contracts]]
 name = "Services and models never import FastAPI"

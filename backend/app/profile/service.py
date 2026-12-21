@@ -1,12 +1,43 @@
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.locations.service import find_city
+from app.locations.distance import Point
+from app.locations.service import find_city, get_city
 from app.profile.models import Profile, ProfileAllergen
 from app.profile.schemas import ProfileInput, ProfileOutput
-from app.safety.types import Allergen
+from app.safety.types import Allergen, Diet
+
+
+@dataclass(frozen=True)
+class Customer:
+    """What the ordering features need to know about a user."""
+
+    diet: Diet
+    allergens: frozenset[Allergen]
+    city: str
+    address: str  # just the city for users who haven't given one
+    location: Point
+    default_budget_paise: int | None
+
+
+async def get_customer(session: AsyncSession, user_id: UUID) -> Customer:
+    profile = await _load(session, user_id)
+    if profile.latitude is not None and profile.longitude is not None:
+        location = Point(profile.latitude, profile.longitude)
+    else:
+        city = await get_city(session, profile.city)
+        location = Point(city.latitude, city.longitude)
+    return Customer(
+        diet=profile.diet,
+        allergens=frozenset(row.allergen for row in profile.allergens),
+        city=profile.city,
+        address=f"{profile.address}, {profile.city}" if profile.address else profile.city,
+        location=location,
+        default_budget_paise=profile.default_budget_paise,
+    )
 
 
 async def get_profile(session: AsyncSession, user_id: UUID) -> ProfileOutput:

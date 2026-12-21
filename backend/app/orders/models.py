@@ -40,7 +40,9 @@ class OrderPreview(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime]
 
-    items: Mapped[list["OrderPreviewItem"]] = relationship(cascade="all, delete-orphan")
+    items: Mapped[list["OrderPreviewItem"]] = relationship(
+        cascade="all, delete-orphan", order_by="OrderPreviewItem.dish_id"
+    )
 
 
 class OrderPreviewItem(Base):

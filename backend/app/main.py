@@ -6,12 +6,24 @@ import app.models  # noqa: F401  (registers every table, so foreign keys resolve
 from app.auth.dependencies import get_current_user
 from app.auth.routes import public_router as public_auth_router
 from app.auth.routes import router as auth_router
-from app.core.errors import AppError, ConflictError, InvalidInputError, NotAuthenticatedError
+from app.cart.routes import router as cart_router
+from app.core.errors import (
+    AppError,
+    ConflictError,
+    InvalidInputError,
+    NotAuthenticatedError,
+    NotFoundError,
+    UnsafeDishError,
+)
+from app.orders.routes import router as orders_router
 from app.profile.routes import router as profile_router
+from app.search.routes import router as search_router
 
 STATUS_CODES: dict[type[AppError], int] = {
     InvalidInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     NotAuthenticatedError: status.HTTP_401_UNAUTHORIZED,
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    UnsafeDishError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ConflictError: status.HTTP_409_CONFLICT,
 }
 
@@ -25,6 +37,9 @@ public.include_router(public_auth_router)
 private = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 private.include_router(auth_router)
 private.include_router(profile_router)
+private.include_router(search_router)
+private.include_router(cart_router)
+private.include_router(orders_router)
 
 
 @public.get("/health", tags=["health"])

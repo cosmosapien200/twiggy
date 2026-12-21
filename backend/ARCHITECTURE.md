@@ -16,10 +16,12 @@ backend/
     auth/          # sign-up, login, tokens, eval token
     profile/       # address, diet, allergens, budget
     locations/     # cities and their centres
-    catalog/       # restaurants, dishes, search, ETA
+    catalog/       # restaurants, dishes, opening hours
     pricing/       # delivery fees and offers
+    search/        # finding dishes, menus, ETA
     cart/
     orders/        # preview, confirmation, placing, status simulator
+  seed/            # synthetic data and the importer
   migrations/
   tests/           # same folders as app/
 ```
@@ -94,10 +96,33 @@ Bill: `total = items + delivery fee - discount`.
 - **Discount types:** a percentage (with an optional cap), a flat amount, or free delivery.
 - **Scope:** all orders, chosen restaurants or chosen dishes. A dish offer only discounts those dishes.
 - **Conditions:** minimum order, start and end dates, and uses per user. The minimum is compared with the whole cart's item total, before discounts and delivery.
-- **One offer per order.** An offer without a code applies automatically.
+- **One offer per order.** A coupon code is given when previewing. Without one, the automatic offer that saves the most applies.
 - **Budgets** are compared with the bill's total, so they include the delivery fee and any discount.
 
-These tables hold the settings. The code that applies them comes with M2.
+`make_bill` in `pricing/service.py` works out every bill, for search totals and previews alike.
+
+## Ordering
+
+### Search
+
+- The database applies the simple filters. Safety, opening hours, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
+- **ETA** = prep time + travel time. Travel is the straight-line distance plus 30%, at 20 km/h. For a cart, the slowest dish's prep time counts.
+- `max_total` is for one portion, including delivery and automatic offers.
+- Unsafe dishes never appear. A menu shows them with the reason, so the user can see why.
+
+### From cart to order
+
+1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant, open now and close enough.
+2. **Preview:** the same check runs again. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
+3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed.
+
+Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice.
+
+If a price changes after the preview, the user pays the price they confirmed.
+
+### Order simulator
+
+`orders/status.py` plans every stage when an order is placed: accepted after 20 seconds, preparing after 1 minute, out for delivery after 2, delivered after 3. The status is worked out from the clock when someone asks. Orders can be cancelled until they are out for delivery.
 
 ## Rules
 
@@ -106,7 +131,7 @@ These tables hold the settings. The code that applies them comes with M2.
 | 1 | Routes only handle requests and responses. Business rules live in services, so the web app, MCP server and Genie can't bypass them. | Review |
 | 2 | Services never import FastAPI, so the MCP server can call them directly. | import-linter |
 | 3 | A feature uses another feature through its service, never by querying its tables. | Review |
-| 4 | Dependencies go one way: `orders` -> `cart` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
+| 4 | Dependencies go one way: `orders` -> `cart` and `search` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
 | 5 | Routes require login unless they are explicitly marked public. | Tests |
 | 6 | Service functions for private data take a `user_id`, and their queries filter by it. | Tests |
 | 7 | Diet and allergen rules exist only in `safety/`. | Review |

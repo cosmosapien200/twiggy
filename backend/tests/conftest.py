@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -9,9 +10,11 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import clock
 from app.core.config import settings
 from app.core.db import get_session
 from app.main import api
+from app.models import DeliveryFeeTier
 
 PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
@@ -67,3 +70,32 @@ async def client(connection: AsyncConnection) -> AsyncIterator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(api), base_url="http://test") as client:
         yield client
     api.dependency_overrides.clear()
+
+
+class FakeClock:
+    """Noon in India on 21 December 2026, until a test moves it."""
+
+    def __init__(self) -> None:
+        self.time = datetime(2026, 12, 21, 12, 0, tzinfo=clock.IST)
+
+    def advance(self, **duration: int) -> None:
+        self.time += timedelta(**duration)
+
+
+@pytest.fixture
+def fake_clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
+    fake = FakeClock()
+    monkeypatch.setattr(clock, "now", lambda: fake.time)
+    return fake
+
+
+@pytest.fixture
+async def fees(session: AsyncSession) -> None:
+    """₹20 up to 2 km, ₹40 up to 10 km, and no delivery beyond that."""
+    session.add_all(
+        [
+            DeliveryFeeTier(max_distance_km=2, fee_paise=2000),
+            DeliveryFeeTier(max_distance_km=10, fee_paise=4000),
+        ]
+    )
+    await session.commit()

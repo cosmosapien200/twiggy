@@ -15,6 +15,10 @@ _OTHER_NAMES = {
 }
 
 
+async def get_city(session: AsyncSession, name: str) -> City:
+    return await session.get_one(City, name)
+
+
 async def find_city(session: AsyncSession, name: str) -> City:
     wanted = " ".join(name.lower().split())
     wanted = _OTHER_NAMES.get(wanted, wanted)
