@@ -6,11 +6,11 @@ Read this before building any screen that shows food, the cart or the bill. Tick
 
 "Unsafe" means the API returned an `unsafe_reason`: the dish has, or may have, one of the user's allergens, or it doesn't fit their diet. People may still order it, for a friend for example, but never by accident. See decision 12 in [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md).
 
-- [ ] **Red "Unsafe" tag** on every unsafe dish, wherever food is shown: search results, menus, the cart, the order preview and past orders. Show the reason beside it. Don't rely on colour alone: the word must be there too.
-- [ ] **Confirmation popup before an unsafe dish is added to the cart.** For example: "This isn't safe for you. It contains peanut. Add it anyway?" The buttons are "Cancel", which is the default, and "Add anyway".
-- [ ] **Warning again before placing the order.** If the preview has any item with a `warning`, list those dishes and warnings in red beside the "Place order" button.
-- [ ] **"Show dishes that aren't safe for me" switch** in search, off by default.
-- [ ] **Ask again if the warning changes**, such as after the user adds an allergy. Cart items that need this have `needs_confirmation: true`.
+- [x] **Red "Unsafe" tag** on every unsafe dish, wherever food is shown: search results, menus, the cart, the order preview and past orders. Show the reason beside it. Don't rely on colour alone: the word must be there too.
+- [x] **Confirmation popup before an unsafe dish is added to the cart.** For example: "This isn't safe for you. It contains peanut. Add it anyway?" The buttons are "Cancel", which is the default, and "Add anyway".
+- [x] **Warning again before placing the order.** If the preview has any item with a `warning`, list those dishes and warnings in red beside the "Place order" button.
+- [x] **"Show dishes that aren't safe for me" switch** in search, off by default.
+- [x] **Ask again if the warning changes**, such as after the user adds an allergy. Cart items that need this have `needs_confirmation: true`.
 
 ### How it works with the API
 

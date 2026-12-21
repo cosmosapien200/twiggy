@@ -149,6 +149,8 @@ Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 
+- **Web app routing:** React Router, which decision 9 doesn't mention. Search filters live in the address bar, so a search can be shared or reloaded.
+- **Web app look:** still to be designed. The current theme is a placeholder on a working skeleton, and needs a revamp. Worth keeping: red only for unsafe food and errors, so that it always means "stop and read this".
 - **App hosting:** Google Cloud Run or Render.
 - **MCP server:** the official Python MCP SDK, served from the same app as the API.
 - **Genie agent:** a small tool-calling loop we write ourselves. The LLM provider is still to be chosen.

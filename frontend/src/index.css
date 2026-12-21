@@ -1,0 +1,117 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/anek-latin/standard.css';
+
+/* There is only a light theme, so shadcn's dark styles must not follow the system setting. */
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Turmeric and aubergine. Red is only ever used for unsafe food and errors, so it always means
+  "stop and read this". Don't use it for branding, sales or decoration.
+*/
+:root {
+  color-scheme: light;
+  --turmeric: #ffc21a;
+  --turmeric-soft: #fff3cf;
+  --background: #ffffff;
+  --foreground: #28102f;
+  --card: #ffffff;
+  --card-foreground: #28102f;
+  --popover: #ffffff;
+  --popover-foreground: #28102f;
+  --primary: #42174f;
+  --primary-foreground: #ffffff;
+  --secondary: #f3eff4;
+  --secondary-foreground: #28102f;
+  --muted: #f3eff4;
+  --muted-foreground: #685a6d;
+  --accent: #f3eff4;
+  --accent-foreground: #28102f;
+  --destructive: #bf1220;
+  --unsafe: #bf1220;
+  --unsafe-soft: #fdeeee;
+  --leaf: #14753a;
+  --nonveg: #8a3d12;
+  --egg: #a86a00;
+  --border: #e2dae4;
+  --input: #8f8194;
+  --ring: #42174f;
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
+  --color-turmeric: var(--turmeric);
+  --color-turmeric-soft: var(--turmeric-soft);
+  --color-unsafe: var(--unsafe);
+  --color-unsafe-soft: var(--unsafe-soft);
+  --color-leaf: var(--leaf);
+  --color-nonveg: var(--nonveg);
+  --color-egg: var(--egg);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-base text-foreground antialiased;
+    overflow-wrap: break-word;
+  }
+  button:not(:disabled),
+  [role='switch'] {
+    cursor: pointer;
+  }
+  a,
+  summary {
+    @apply rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60;
+  }
+  ::selection {
+    background: var(--foreground);
+    color: var(--turmeric);
+  }
+}
+
+/* Anek has a width axis: wide for headings, slightly narrow for dense dish details. */
+@utility font-wide {
+  font-stretch: 118%;
+  font-weight: 750;
+  letter-spacing: -0.018em;
+  line-height: 1.04;
+}
+@utility font-snug {
+  font-stretch: 92%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
