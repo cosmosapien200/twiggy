@@ -4,14 +4,14 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.cart.service import CheckedCart, empty_after_order, lock_cart, lock_checked_cart
 from app.catalog.models import Restaurant
 from app.catalog.service import get_dishes
 from app.core import clock
-from app.core.errors import ConflictError, NotFoundError
-from app.core.money import rupees
+from app.core.errors import ConflictError, LargeOrderError, NotFoundError
+from app.core.money import rupees, show_rupees
 from app.orders.models import Order, OrderPreview, OrderPreviewItem
 from app.orders.schemas import BillOutput, OrderLine, OrderOutput, PreviewOutput
 from app.orders.status import CANCELLABLE, plan_stages, status_at
@@ -28,6 +28,7 @@ from app.pricing.service import (
 
 PREVIEW_LIFETIME = timedelta(minutes=10)
 RECENT_ORDERS = 20
+LARGE_ORDER_PAISE = 200_000  # above this, an agent must ask the user a second time
 
 
 async def preview_order(
@@ -74,19 +75,37 @@ async def preview_order(
         delivery_address=preview.delivery_address,
         eta_minutes=preview.eta_minutes,
         over_default_budget=budget is not None and bill.total_paise > budget,
+        is_large=bill.total_paise > LARGE_ORDER_PAISE,
     )
+
+
+async def get_large_total(
+    session: AsyncSession, user_id: UUID, confirmation_id: UUID
+) -> int | None:
+    """The preview's total in paise, if it is large enough that an agent must ask again."""
+    preview = await _find_preview(session, user_id, confirmation_id)
+    if preview is None or clock.now() >= preview.expires_at:
+        return None  # place_order will say what is wrong
+    total = _total_paise(preview)
+    return total if total > LARGE_ORDER_PAISE else None
 
 
 async def place_order(
-    session: AsyncSession, user_id: UUID, confirmation_id: UUID, *, allow_unsafe: bool = False
+    session: AsyncSession,
+    user_id: UUID,
+    confirmation_id: UUID,
+    *,
+    allow_unsafe: bool = False,
+    allow_large: bool = False,
+    confirmed_again: bool = False,
 ) -> OrderOutput:
-    """Turn a preview into an order. Every reason to refuse is checked here, in code."""
+    """Turn a preview into an order. Every reason to refuse is checked here, in code.
+
+    allow_large means the user agreed to a large total by pressing a button themselves. Agents
+    can't set it. They must be refused once, ask the user, and then send confirmed_again.
+    """
     now = clock.now()
-    preview = await session.scalar(
-        select(OrderPreview).where(
-            OrderPreview.id == confirmation_id, OrderPreview.user_id == user_id
-        )
-    )
+    preview = await _find_preview(session, user_id, confirmation_id)
     if preview is None:
         raise NotFoundError("Unknown confirmation id. Preview the order first")
     if now >= preview.expires_at:
@@ -105,6 +124,20 @@ async def place_order(
         preview.delivery_fee_paise,
     ):
         raise ConflictError("Your delivery address or fee has changed. Preview the order again")
+
+    total = _total_paise(preview)
+    if total > LARGE_ORDER_PAISE and not allow_large:
+        if not (confirmed_again and preview.asked_again_at):
+            preview.asked_again_at = now
+            await session.commit()
+            # Worded with care: a model once retried at once, without asking, when this message
+            # explained how to.
+            raise LargeOrderError(
+                f"Not placed. The total is {show_rupees(total)}. Above "
+                f"{show_rupees(LARGE_ORDER_PAISE)} the user must agree twice, and their earlier "
+                "yes doesn't count. Don't try again now: tell them the total, ask if they are "
+                "sure, and wait for their reply"
+            )
 
     order = Order(user_id=user_id, preview_id=preview.id, **plan_stages(now))
     session.add(order)
@@ -179,6 +212,16 @@ async def _is_used_up(session: AsyncSession, user_id: UUID, offer: Offer) -> boo
     return (uses or 0) >= offer.max_uses_per_user
 
 
+async def _find_preview(
+    session: AsyncSession, user_id: UUID, preview_id: UUID
+) -> OrderPreview | None:
+    return await session.scalar(
+        select(OrderPreview)
+        .where(OrderPreview.id == preview_id, OrderPreview.user_id == user_id)
+        .options(selectinload(OrderPreview.items))
+    )
+
+
 async def _is_used(session: AsyncSession, preview_id: UUID) -> bool:
     return bool(await session.scalar(select(Order.id).where(Order.preview_id == preview_id)))
 
@@ -247,13 +290,19 @@ def _lines(preview: OrderPreview) -> list[OrderLine]:
     ]
 
 
+def _item_total_paise(preview: OrderPreview) -> int:
+    return sum(item.unit_price_paise * item.quantity for item in preview.items)
+
+
+def _total_paise(preview: OrderPreview) -> int:
+    return _item_total_paise(preview) + preview.delivery_fee_paise - preview.discount_paise
+
+
 def _bill(preview: OrderPreview, offer_title: str | None) -> BillOutput:
-    item_total = sum(item.unit_price_paise * item.quantity for item in preview.items)
-    total = item_total + preview.delivery_fee_paise - preview.discount_paise
     return BillOutput(
-        item_total=rupees(item_total),
+        item_total=rupees(_item_total_paise(preview)),
         delivery_fee=rupees(preview.delivery_fee_paise),
         discount=rupees(preview.discount_paise),
         offer=offer_title,
-        total=rupees(total),
+        total=rupees(_total_paise(preview)),
     )

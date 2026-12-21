@@ -10,6 +10,7 @@ The commerce API for Twiggy: accounts, profiles, restaurants, carts and orders.
 | Framework | FastAPI | HTTP API and generated API docs |
 | Validation | Pydantic | Request and response schemas |
 | Database | Postgres 17 | Neon when deployed, Docker locally |
+| AI agent tools | Official MCP Python SDK | The MCP server at `/mcp` |
 | Database access | SQLAlchemy (async) with psycopg 3 | Tables and queries |
 | Password hashing | Argon2, through pwdlib | Storing passwords safely |
 | Migrations | Alembic | Database schema changes |
@@ -84,6 +85,10 @@ It is always the same, and has traps the real files don't, such as dishes with u
 | `POST /api/orders/{id}/cancel` | Yes | Cancel an order that hasn't left yet |
 
 Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. All money in the API is in rupees.
+
+### Tools for AI agents
+
+The same app serves an MCP server at `/mcp`, using the same tokens. The [main README](../README.md) shows how to connect a client.
 
 ### Get a test token
 

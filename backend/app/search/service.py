@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import replace
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,6 +81,8 @@ async def search(
     """
     now = clock.now()
     customer = await get_customer(session, user_id)
+    # This can only add to the profile's allergens, never replace them.
+    customer = replace(customer, allergens=customer.allergens | set(wanted.avoid_allergens))
     tiers = await load_fee_tiers(session)
     # Offers limited per user may already be used up, so don't promise their price here.
     offers = [
@@ -95,6 +98,7 @@ async def search(
             dish=wanted.dish,
             cuisine=wanted.cuisine,
             veg_only=wanted.veg_only,
+            jain_only=wanted.jain_only,
             min_rating=wanted.min_rating,
             min_spice=wanted.min_spice,
             max_spice=wanted.max_spice,
@@ -104,16 +108,16 @@ async def search(
     restaurants: dict[str, Restaurant] = {}
     deliveries: dict[str, Delivery] = {}
     found: dict[str, list[FoundDish]] = defaultdict(list)
+    include_unsafe = allow_unsafe and wanted.include_unsafe
+    hidden: list[str] = []  # why each unsafe match was left out
     for dish, delivery, reason in _deliverable(
         dishes,
         tiers,
         customer,
         include_closed=wanted.include_closed,
-        include_unsafe=allow_unsafe and wanted.include_unsafe,
+        include_unsafe=True,
     ):
         restaurant = dish.restaurant
-        restaurants[restaurant.id] = restaurant
-        deliveries[restaurant.id] = delivery
         eta = dish.prep_minutes + delivery.travel_minutes
         if wanted.max_eta_minutes is not None and eta > wanted.max_eta_minutes:
             continue
@@ -121,6 +125,11 @@ async def search(
         total = make_bill([line], restaurant.id, delivery.fee_paise, offers).total_paise
         if wanted.max_total is not None and total > wanted.max_total * 100:
             continue
+        if reason and not include_unsafe:
+            hidden.append(reason)
+            continue
+        restaurants[restaurant.id] = restaurant
+        deliveries[restaurant.id] = delivery
         found[restaurant.id].append(FoundDish(**_describe(dish, eta, reason), total=rupees(total)))
 
     results = [
@@ -139,7 +148,12 @@ async def search(
         for restaurant_id, matches in found.items()
     ]
     results.sort(key=lambda result: _result_order(result, wanted.sort_by))
-    return SearchOutput(results=results[: wanted.limit], matching_restaurants=len(results))
+    return SearchOutput(
+        results=results[: wanted.limit],
+        matching_restaurants=len(results),
+        hidden_unsafe=len(hidden),
+        hidden_reasons=sorted(set(hidden)),
+    )
 
 
 async def list_dish_types(session: AsyncSession, user_id: UUID) -> list[DishType]:

@@ -630,6 +630,8 @@ export interface components {
             eta_minutes: number;
             /** Over Default Budget */
             over_default_budget: boolean;
+            /** Is Large */
+            is_large: boolean;
         };
         /** ProfileInput */
         ProfileInput: {
@@ -699,6 +701,10 @@ export interface components {
             results: components["schemas"]["SearchResult"][];
             /** Matching Restaurants */
             matching_restaurants: number;
+            /** Hidden Unsafe */
+            hidden_unsafe: number;
+            /** Hidden Reasons */
+            hidden_reasons: string[];
         };
         /** SearchResult */
         SearchResult: {
@@ -1030,6 +1036,9 @@ export interface operations {
                 dish?: string | null;
                 cuisine?: string | null;
                 veg_only?: boolean;
+                jain_only?: boolean;
+                /** @description Allergens to avoid for this search, on top of the ones in the profile */
+                avoid_allergens?: string[];
                 /** @description The restaurant's rating */
                 min_rating?: number | null;
                 /** @description 0 is not spicy, 5 is hottest */

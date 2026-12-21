@@ -208,7 +208,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** A picture shows the kind of dish, not that restaurant's version of it. There is only a light theme.
 
 ### 20. When Genie may place an order
-**Date:** 2026-12-22
+**Date:** 2026-12-22. Decision 23 covers other agents.
 
 **Decision:** Genie shows the order and its total, then asks. If the total is ₹2,000 or less, a typed or spoken "yes" is enough for it to place the order. Above that, only the user can, by pressing "Place order". The backend must enforce the limit, not the prompt. This isn't built yet.
 
@@ -225,6 +225,33 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** Genie only works while that computer is on and the app can reach it, so the live site will need another answer. A small local model may also use the tools less reliably than a large one, so the backend has to enforce every rule itself.
 
+### 22. MCP server inside the backend
+**Date:** 2026-12-22
+
+**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item`. It never sends restaurant or dish descriptions.
+
+**Why:** It calls the same services as the web app, so every safety rule applies to agents too, and there is only one thing to deploy. None of the eight tools can remove a dish, which "swap the paneer" needs. Eight descriptions in the dataset hide instructions for agents. We tried filtering them with Llama Prompt Guard 2, but at its normal cutoff it caught only three. The others just repeat the cuisine and city.
+
+**Trade-offs:** Agents can't use a description even when it is helpful. There is no OAuth login, so apps that only support that can't connect without a bridge such as `mcp-remote`.
+
+### 23. Agents must ask twice above ₹2,000
+**Date:** 2026-12-22. Changes decision 20 for agents outside our web app.
+
+**Decision:** If the client can show a popup, the MCP server uses one to ask the user directly, and only their answer counts. Otherwise the first `place_order` is always refused and recorded in the database, and only a later call that says the user agreed again works. The web app's "Place order" button needs no second question.
+
+**Why:** The contest asks for "asks again above ₹2,000" in code. Other apps have no "Place order" button, so decision 20 alone would make large orders impossible there.
+
+**Trade-offs:** Without a popup, we can prove the agent was told to ask, not that it did. Genie must still apply decision 20 itself, by leaving large orders to the button.
+
+### 24. Sarvam for Hinglish, voice and maybe the live demo
+**Date:** 2026-12-22. Extends decision 21.
+
+**Decision:** Build the base Genie and its tests with Qwen4 35B A3B running locally. At the end, add Hinglish and voice with Sarvam: its speech-to-text, its text-to-speech and the Sarvam 105B LLM. If Sarvam 105B passes all the tests Qwen does, it runs all of Genie in the live demo. If it doesn't, we choose another hosted model.
+
+**Why:** Local development is free and has no rate limits. We chose Sarvam because we consider it the best option for Hinglish speech, both in and out. It is also cheap to start: ₹100 of free credit, then prepaid top-ups from ₹100, which suits a budget of ₹200-300.
+
+**Trade-offs:** The local Qwen can't stay online until January 31, so the live demo depends on a hosted model. The two models may behave differently, so passing on Qwen doesn't mean passing on Sarvam. The model, address and key must be settings, not code. Sarvam 105B's introductory price ends with 2026, while the demo has to run until January 31. Its text-to-speech reads romanised Hindi badly, so spoken replies need their Hindi words in Devanagari.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
@@ -234,5 +261,4 @@ Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
 - **Web app routing:** React Router, which decision 9 doesn't mention. Search filters live in the address bar, so a search can be shared or reloaded.
 - **App hosting:** Google Cloud Run or Render.
-- **MCP server:** the official Python MCP SDK, served from the same app as the API.
-- **Genie agent:** a small tool-calling loop we write ourselves. Decision 21 covers the model.
+- **Genie agent:** a small tool-calling loop we write ourselves. Decisions 21 and 24 cover the models.

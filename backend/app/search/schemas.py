@@ -3,6 +3,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.profile.schemas import AllergenLabels
 from app.safety.types import Allergen, FoodType
 
 SearchText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -21,6 +22,10 @@ class SearchInput(BaseModel):
     dish: SearchText | None = Field(None, description="Part of a dish name, such as a dish type")
     cuisine: SearchText | None = None
     veg_only: bool = False
+    jain_only: bool = False
+    avoid_allergens: AllergenLabels = Field(
+        [], description="Allergens to avoid for this search, on top of the ones in the profile"
+    )
     min_rating: float | None = Field(None, ge=0, le=5, description="The restaurant's rating")
     min_spice: SpiceLevel | None = Field(None, description="0 is not spicy, 5 is hottest")
     max_spice: SpiceLevel | None = None
@@ -94,6 +99,8 @@ class SearchResult(BaseModel):
 class SearchOutput(BaseModel):
     results: list[SearchResult]
     matching_restaurants: int
+    hidden_unsafe: int  # dishes that matched, but were left out as unsafe for this user
+    hidden_reasons: list[str]  # why, without repeats
 
 
 class DishType(BaseModel):

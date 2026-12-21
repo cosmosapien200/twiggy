@@ -45,6 +45,7 @@ class PreviewOutput(BaseModel):
     delivery_address: str
     eta_minutes: int
     over_default_budget: bool
+    is_large: bool  # above ₹2,000, so an agent must ask the user a second time
 
 
 class OrderOutput(BaseModel):

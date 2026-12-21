@@ -1,0 +1,183 @@
+"""What agents see. These leave out every restaurant and dish description, because some of them
+contain instructions aimed at agents. See "MCP server" in ARCHITECTURE.md."""
+
+from datetime import datetime
+from typing import Self
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app.cart.schemas import CartOutput
+from app.orders.schemas import BillOutput, OrderLine, OrderOutput, PreviewOutput
+from app.orders.status import OrderStatus
+from app.profile.schemas import ProfileOutput
+from app.safety.types import Allergen, Diet, FoodType
+from app.search.schemas import DishOutput, MenuOutput, RestaurantSummary, SearchOutput
+
+
+class AgentProfile(BaseModel):
+    """The saved rules that every tool already applies for this user."""
+
+    diet: Diet
+    allergens: list[Allergen]
+    city: str
+    default_budget: int | None = Field(description="Rupees. Only a guide: search doesn't apply it")
+
+
+class AgentRestaurant(BaseModel):
+    restaurant_id: str
+    name: str
+    city: str
+    cuisine: str
+    price_band: int | None = Field(description="1 is cheapest, 4 is priciest")
+    rating: float | None
+    is_open: bool = Field(description="If false, it takes no orders, whatever its hours say")
+    open_hours: str | None
+    distance_km: float
+    delivery_fee: float | None = Field(description="Rupees. Null means too far to deliver")
+
+    @classmethod
+    def of(cls, restaurant: RestaurantSummary) -> Self:
+        return cls(restaurant_id=restaurant.id, **_shared(cls, restaurant))
+
+
+class AgentDish(BaseModel):
+    dish_id: str
+    name: str
+    cuisine: str
+    food_type: FoodType
+    is_jain: bool
+    allergens: list[Allergen]
+    spice_level: int | None = Field(description="0 is not spicy, 5 is hottest")
+    price: float = Field(description="Rupees for one portion")
+    rating: float | None
+    eta_minutes: int
+    unsafe_reason: str | None = Field(
+        description="Why this user can't have it. Null means it is safe for them"
+    )
+
+    @classmethod
+    def of(cls, dish: DishOutput) -> Self:
+        return cls(dish_id=dish.id, **_shared(cls, dish))
+
+
+class AgentFoundDish(AgentDish):
+    total: float = Field(description="Rupees for one portion with delivery and automatic offers")
+
+
+class AgentSearchResult(BaseModel):
+    restaurant: AgentRestaurant
+    dishes: list[AgentFoundDish]
+    matching_dishes: int = Field(description="May be more than are listed. get_menu shows all")
+
+
+class AgentSearchOutput(BaseModel):
+    profile: AgentProfile
+    results: list[AgentSearchResult]
+    matching_restaurants: int
+    hidden_unsafe: int = Field(
+        description="Dishes that matched but were left out, because they aren't safe for the user"
+    )
+    hidden_reasons: list[str]
+
+    @classmethod
+    def of(cls, found: SearchOutput, profile: ProfileOutput) -> Self:
+        return cls(
+            profile=AgentProfile(**_shared(AgentProfile, profile)),
+            results=[
+                AgentSearchResult(
+                    restaurant=AgentRestaurant.of(result.restaurant),
+                    dishes=[AgentFoundDish.of(dish) for dish in result.dishes],
+                    matching_dishes=result.matching_dishes,
+                )
+                for result in found.results
+            ],
+            matching_restaurants=found.matching_restaurants,
+            hidden_unsafe=found.hidden_unsafe,
+            hidden_reasons=found.hidden_reasons,
+        )
+
+
+class AgentMenu(BaseModel):
+    restaurant: AgentRestaurant
+    dishes: list[AgentDish]
+
+    @classmethod
+    def of(cls, menu: MenuOutput) -> Self:
+        return cls(
+            restaurant=AgentRestaurant.of(menu.restaurant),
+            dishes=[AgentDish.of(dish) for dish in menu.dishes],
+        )
+
+
+class AgentCartItem(BaseModel):
+    dish_id: str
+    name: str
+    quantity: int
+    unit_price: float
+    line_total: float
+    unsafe_reason: str | None = Field(
+        description="If set, the order will be refused until this dish is removed"
+    )
+
+
+class AgentCart(BaseModel):
+    restaurant_id: str | None = Field(description="Null when the cart is empty")
+    restaurant: str | None
+    is_open: bool | None = Field(description="If false, this cart can't be ordered right now")
+    items: list[AgentCartItem]
+    item_total: float = Field(description="Rupees, before delivery and offers")
+
+    @classmethod
+    def of(cls, cart: CartOutput) -> Self:
+        restaurant = cart.restaurant
+        return cls(
+            restaurant_id=restaurant.id if restaurant else None,
+            restaurant=restaurant.name if restaurant else None,
+            is_open=restaurant.is_open if restaurant else None,
+            items=[AgentCartItem(**_shared(AgentCartItem, item)) for item in cart.items],
+            item_total=cart.item_total,
+        )
+
+
+class AgentPreview(BaseModel):
+    confirmation_id: UUID = Field(description="Send this to place_order after the user says yes")
+    expires_at: datetime
+    restaurant: str
+    items: list[OrderLine]
+    bill: BillOutput
+    delivery_address: str = Field(description="From the user's profile. Tools can't change it")
+    eta_minutes: int
+    over_default_budget: bool = Field(description="If true, tell the user")
+    is_large: bool = Field(description="Above ₹2,000: the user must say yes twice")
+
+    @classmethod
+    def of(cls, preview: PreviewOutput) -> Self:
+        return cls(**_shared(cls, preview))
+
+
+class AgentOrder(BaseModel):
+    order_id: UUID
+    status: OrderStatus
+    can_cancel: bool
+    restaurant: str
+    restaurant_id: str
+    items: list[OrderLine]
+    bill: BillOutput
+    delivery_address: str
+    eta_minutes: int
+    placed_at: datetime
+    cancelled_at: datetime | None
+
+    @classmethod
+    def of(cls, order: OrderOutput) -> Self:
+        return cls(order_id=order.id, **_shared(cls, order))
+
+
+def _shared(model: type[BaseModel], source: BaseModel) -> dict:
+    """The fields both have. Anything else, such as a description, is never copied."""
+    return {
+        name: getattr(source, name)
+        for name in model.model_fields
+        if name in type(source).model_fields
+    }

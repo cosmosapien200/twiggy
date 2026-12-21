@@ -220,3 +220,25 @@ async def test_restaurant_details(client, session):
     assert restaurant["price_band"] == 3
     assert restaurant["open_hours"] == "18:00-02:00"
     assert restaurant["is_open"] is True  # even though it is noon
+
+
+async def test_extra_allergens_and_jain_only_narrow_a_search(client, session):
+    dishes = [
+        make_dish("d1", is_jain=True),
+        make_dish("d2", contains=("peanut",), is_jain=True),
+        make_dish("d3", contains=("dairy",)),
+    ]
+    await save(session, make_restaurant(dishes=dishes))
+    user = await new_user(client, allergens=["dairy"])
+    assert set(await search(client, user)) == {"Dish d1", "Dish d2"}
+    assert await search(client, user, avoid_allergens=["peanuts"]) == ["Dish d1"]
+    assert set(await search(client, await new_user(client), jain_only=True)) == {
+        "Dish d1",
+        "Dish d2",
+    }
+    # The web app's option to include unsafe dishes still explains them.
+    response = await client.get("/api/restaurants", headers=user, params={"include_unsafe": True})
+    assert response.json()["hidden_unsafe"] == 0
+    response = await client.get("/api/restaurants", headers=user)
+    assert response.json()["hidden_unsafe"] == 1
+    assert response.json()["hidden_reasons"] == ["It contains dairy"]
