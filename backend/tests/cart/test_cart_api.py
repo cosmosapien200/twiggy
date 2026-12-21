@@ -80,7 +80,6 @@ async def test_unsafe_dish_is_never_added(client, session, profile, dish):
 @pytest.mark.parametrize(
     ("restaurant_values", "dish_values", "message"),
     [
-        ({"is_open": False}, {}, "closed"),
         ({"latitude": 13.2}, {}, "too far"),
         ({}, {"is_available": False}, "isn't available"),
     ],
@@ -95,6 +94,18 @@ async def test_dish_that_cannot_be_ordered_now_is_not_added(
     assert response.status_code == 409
     assert message in response.json()["detail"]
     assert await read(client, user) == {}
+
+
+async def test_cart_can_be_filled_while_the_restaurant_is_closed(client, session):
+    dish = make_dish("d9")
+    await save(session, make_restaurant("r9", is_open=False, dishes=[dish]))
+    user = await new_user(client)
+    response = await add(client, user, dish)
+    assert response.status_code == 200
+    assert response.json()["restaurant"]["is_open"] is False
+    response = await client.put("/api/cart/items/d9", json={"quantity": 2}, headers=user)
+    assert response.status_code == 200
+    assert await read(client, user) == {"d9": 2}
 
 
 async def test_cart_holds_one_restaurant_at_a_time(client, session, restaurant):

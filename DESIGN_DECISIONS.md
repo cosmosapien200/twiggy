@@ -153,13 +153,22 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - Adding a restaurant ourselves means choosing an id for it.
 - Text keys are slightly larger and slower than numbers, which doesn't matter at 3,000 dishes.
 
+### 14. Closed restaurants: fill the cart, but don't order
+**Date:** 2026-12-21
+
+**Decision:** Dishes from a closed restaurant can be added to the cart, but the order can't be previewed or placed until it opens. The web app and agents get the same rule.
+
+**Why:** Apps like Zomato work this way. No order can get through, because every order needs a preview.
+
+**Trade-offs:** The user only hits the refusal at checkout, so the cart and menu must say that the restaurant is closed.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
 - **Text that mentions an allergen** (changes decision 12): it used to make a dish unsafe for anyone with allergies. Now it only counts for people avoiding that allergen. The dataset has no fish label, so "Fish Fry" lists no allergens, and the old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
 - **Delivery fees:** ₹19 to ₹49, by distance, up to 20 km. The dataset has none, so the numbers are ours. A higher top fee would push ₹100 desserts over the ₹150 in some sample requests.
-- **Opening hours:** we refuse orders outside a restaurant's hours. The dataset's README only says that `is_open: false` must be refused. With hours enforced, nothing can be ordered from 02:00 to 10:00 IST, so a test or demo at that time would fail.
+- **Opening hours:** a restaurant counts as closed outside its hours, as well as when `is_open` is false. The dataset's README only says that `is_open: false` must be refused. With hours enforced, nothing can be ordered from 02:00 to 10:00 IST, so a test or demo at that time would fail.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 

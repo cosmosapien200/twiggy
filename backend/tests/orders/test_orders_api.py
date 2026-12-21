@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from uuid import uuid4
 
 import pytest
@@ -168,6 +168,21 @@ async def test_restaurant_that_closes_after_the_preview_gets_no_order(
     assert response.status_code == 409
     assert "closed" in response.json()["detail"]
     assert (await preview(client, user)).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "closed",
+    [{"is_open": False}, {"opens_at": time(18), "closes_at": time(2)}],  # it is noon
+)
+async def test_cart_from_a_closed_restaurant_cannot_be_previewed(client, session, closed):
+    dish = make_dish("d9")
+    await save(session, make_restaurant("r9", dishes=[dish], **closed))
+    user = await new_user(client)
+    await add(client, user, dish)
+    response = await preview(client, user)
+    assert response.status_code == 409
+    assert "closed" in response.json()["detail"]
+    assert await orders_of(client, user) == []
 
 
 async def test_new_allergy_after_the_preview_blocks_the_order(client, session):

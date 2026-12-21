@@ -27,7 +27,7 @@ from app.profile.service import Customer, get_customer
 
 @dataclass(frozen=True)
 class CheckedCart:
-    """A cart that can be ordered right now."""
+    """A cart that passed the checks. Its restaurant may still be closed, see lock_checked_cart."""
 
     version: int
     customer: Customer
@@ -100,7 +100,10 @@ async def lock_checked_cart(
 
     Without allow_unsafe, even a dish whose warning the user accepted in the web app is refused.
     """
-    return await _check(session, await lock_cart(session, user_id), allow_unsafe=allow_unsafe)
+    checked = await _check(session, await lock_cart(session, user_id), allow_unsafe=allow_unsafe)
+    if not is_open(checked.restaurant, clock.now()):
+        raise ConflictError(f"{checked.restaurant.name} is closed right now")
+    return checked
 
 
 async def empty_after_order(session: AsyncSession, user_id: UUID) -> None:
@@ -151,8 +154,9 @@ async def _save(session: AsyncSession, cart: Cart) -> CartOutput:
 async def _check(
     session: AsyncSession, cart: Cart, *, allow_unsafe: bool, only_dish_id: str | None = None
 ) -> CheckedCart:
-    """Apply every rule for ordering. Adding, previewing and placing all go through here.
+    """Apply every rule except opening hours. Adding, previewing and placing all go through here.
 
+    A cart can be filled while the restaurant is closed. Only ordering has to wait.
     only_dish_id limits the safety check to that dish.
     """
     if not cart.items:
@@ -174,8 +178,6 @@ async def _check(
             raise ConflictError(f"{dish.name} isn't available right now")
 
     restaurant = _only_restaurant(cart.items, dishes)
-    if not is_open(restaurant, clock.now()):
-        raise ConflictError(f"{restaurant.name} is closed right now")
     delivery = plan_delivery(await load_fee_tiers(session), restaurant, customer.location)
     if delivery.fee_paise is None:
         raise ConflictError(f"{restaurant.name} is too far away to deliver to you")

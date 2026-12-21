@@ -14,7 +14,7 @@ export function DishRow({
   dish, restaurant, total, headingLevel: Heading = 'h3',
 }: { dish: Dish; restaurant: Restaurant; total?: number; headingLevel?: 'h3' | 'h4' }) {
   const unsafe = dish.unsafe_reason !== null
-  const canOrder = restaurant.is_open && restaurant.delivery_fee !== null
+  const canAdd = restaurant.delivery_fee !== null // a closed restaurant only blocks checkout
   return (
     <li className={cn('flex gap-4 py-4', unsafe && '-mx-3 rounded-lg bg-unsafe-soft px-3')}>
       <div className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ export function DishRow({
             </>
           )}
         </p>
-        <DishControl dish={dish} restaurant={restaurant} disabled={!canOrder} />
+        <DishControl dish={dish} restaurant={restaurant} disabled={!canAdd} />
       </div>
     </li>
   )

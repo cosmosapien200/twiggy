@@ -112,8 +112,8 @@ Bill: `total = items + delivery fee - discount`.
 
 ### From cart to order
 
-1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant, open now and close enough.
-2. **Preview:** the same check runs again. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
+1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant and close enough. The restaurant may be closed, so people can fill a cart before it opens.
+2. **Preview:** the same check runs again, and the restaurant must be open. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
 3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed. The address and delivery fee must also still match the preview.
 
 Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice. `tests/test_simultaneous_requests.py` checks this using separate database connections.

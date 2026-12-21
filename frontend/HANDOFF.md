@@ -174,7 +174,7 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 - If `allergens_known` is false, say "Allergens not confirmed". Never show it as "no allergens".
 - `price_band` goes from 1 (cheapest) to 4 (priciest). `open_hours` is in Indian time and can run past midnight, such as `18:00-02:00`. `is_open` already takes it into account.
 - These can be null: `description`, `area`, `price_band`, `open_hours`, `rating`, `spice_level` and `delivery_fee`. A null `delivery_fee` means the restaurant is too far to deliver, which only a menu can show.
-- On the menu of a closed or too distant restaurant, disable "Add".
+- If a restaurant is closed, dishes can still be added, but not ordered: say so on the menu, and disable checkout in the cart. If it is too far away, disable "Add".
 
 ## Cart
 
