@@ -105,14 +105,14 @@ Bill: `total = items + delivery fee - discount`.
 
 ### Search
 
-- The database applies the simple filters. Safety, opening hours, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
+- The database applies the simple filters. Safety, ETA and totals are then worked out in Python, using the same functions as the cart. A city has about 500 dishes, so this is fast.
 - **ETA** = prep time + travel time. Travel is the straight-line distance plus 30%, at 20 km/h. For a cart, the slowest dish's prep time counts.
 - `max_total` is for one portion, including delivery and automatic offers.
 - Unsafe dishes are left out unless the web app asks for them with `include_unsafe`. A menu always shows them, with the reason.
 
 ### From cart to order
 
-1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant and close enough. The restaurant may be closed, so people can fill a cart before it opens.
+1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant and close enough. The restaurant may be closed, so people can fill a cart before it opens. Only `is_open` decides that. Opening hours are just shown.
 2. **Preview:** the same check runs again, and the restaurant must be open. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
 3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed. The address and delivery fee must also still match the preview.
 

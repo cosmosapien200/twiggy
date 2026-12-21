@@ -29,8 +29,10 @@ class Restaurant(Base):
     latitude: Mapped[float]
     longitude: Mapped[float]
     rating: Mapped[Decimal | None] = mapped_column(Numeric(2, 1))
-    is_open: Mapped[bool] = mapped_column(server_default=text("true"))  # manual on/off switch
-    opens_at: Mapped[time | None]  # IST; no hours means only is_open counts
+    is_open: Mapped[bool] = mapped_column(
+        server_default=text("true")
+    )  # if false, it takes no orders
+    opens_at: Mapped[time | None]  # IST, only for display
     closes_at: Mapped[time | None]
 
     dishes: Mapped[list["Dish"]] = relationship(back_populates="restaurant")

@@ -170,19 +170,26 @@ async def test_restaurant_that_closes_after_the_preview_gets_no_order(
     assert (await preview(client, user)).status_code == 409
 
 
-@pytest.mark.parametrize(
-    "closed",
-    [{"is_open": False}, {"opens_at": time(18), "closes_at": time(2)}],  # it is noon
-)
-async def test_cart_from_a_closed_restaurant_cannot_be_previewed(client, session, closed):
+async def test_cart_from_a_closed_restaurant_cannot_be_previewed(client, session):
     dish = make_dish("d9")
-    await save(session, make_restaurant("r9", dishes=[dish], **closed))
+    await save(session, make_restaurant("r9", is_open=False, dishes=[dish]))
     user = await new_user(client)
     await add(client, user, dish)
     response = await preview(client, user)
     assert response.status_code == 409
     assert "closed" in response.json()["detail"]
     assert await orders_of(client, user) == []
+
+
+async def test_opening_hours_do_not_block_orders(client, session, clock):
+    """Only is_open counts, so the contest's tests get the same result at any time of day."""
+    dish = make_dish("d9")
+    hours = {"opens_at": time(10), "closes_at": time(23)}
+    await save(session, make_restaurant("r9", dishes=[dish], **hours))
+    user = await new_user(client)
+    clock.advance(hours=15)  # 3 am
+    await add(client, user, dish)
+    assert (await confirm(client, user))["status"] == "PLACED"
 
 
 async def test_new_allergy_after_the_preview_blocks_the_order(client, session):

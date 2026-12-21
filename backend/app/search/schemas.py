@@ -53,8 +53,10 @@ class RestaurantSummary(BaseModel):
     cuisine: str
     price_band: int | None  # 1 is cheapest, 4 is priciest
     rating: float | None
-    is_open: bool  # right now
-    open_hours: str | None = Field(description='In Indian time, such as "10:00-23:00"')
+    is_open: bool  # if false, it takes no orders
+    open_hours: str | None = Field(
+        description='Indian time, such as "10:00-23:00". Only for display: is_open decides'
+    )
     distance_km: float
     delivery_fee: float | None  # rupees; null means too far to deliver
 

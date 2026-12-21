@@ -165,4 +165,4 @@ async def test_restaurant_details(client, session):
     assert restaurant["city"] == "Bengaluru"
     assert restaurant["price_band"] == 3
     assert restaurant["open_hours"] == "18:00-02:00"
-    assert restaurant["is_open"] is False  # it is noon
+    assert restaurant["is_open"] is True  # even though it is noon

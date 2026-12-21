@@ -172,7 +172,7 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 - Menu dishes have the same fields except `total`.
 - `food_type` is `veg`, `egg` or `nonveg`.
 - If `allergens_known` is false, say "Allergens not confirmed". Never show it as "no allergens".
-- `price_band` goes from 1 (cheapest) to 4 (priciest). `open_hours` is in Indian time and can run past midnight, such as `18:00-02:00`. `is_open` already takes it into account.
+- `price_band` goes from 1 (cheapest) to 4 (priciest). `open_hours` is in Indian time and can run past midnight, such as `18:00-02:00`. It is only for display: `is_open` alone decides whether the restaurant takes orders, so it can be open outside its hours.
 - These can be null: `description`, `area`, `price_band`, `open_hours`, `rating`, `spice_level` and `delivery_fee`. A null `delivery_fee` means the restaurant is too far to deliver, which only a menu can show.
 - If a restaurant is closed, dishes can still be added, but not ordered: say so on the menu, and disable checkout in the cart. If it is too far away, disable "Add".
 

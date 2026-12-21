@@ -656,7 +656,7 @@ export interface components {
             is_open: boolean;
             /**
              * Open Hours
-             * @description In Indian time, such as "10:00-23:00"
+             * @description Indian time, such as "10:00-23:00". Only for display: is_open decides
              */
             open_hours: string | null;
             /** Distance Km */

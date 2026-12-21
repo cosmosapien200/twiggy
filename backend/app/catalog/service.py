@@ -1,13 +1,11 @@
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from app.catalog.models import Dish, Restaurant
-from app.core.clock import IST
 from app.core.errors import NotFoundError
 from app.safety.rules import why_unsafe
 from app.safety.types import Allergen, Diet, FoodType
@@ -74,20 +72,11 @@ async def get_restaurant_with_menu(session: AsyncSession, restaurant_id: str) ->
     return restaurant
 
 
-def is_open(restaurant: Restaurant, now: datetime) -> bool:
-    if not restaurant.is_open:
-        return False
-    opens, closes = restaurant.opens_at, restaurant.closes_at
-    if opens is None or closes is None or opens == closes:
-        return True
-    time = now.astimezone(IST).time()
-    if opens < closes:
-        return opens <= time < closes
-    return time >= opens or time < closes  # open past midnight
-
-
 def open_hours(restaurant: Restaurant) -> str | None:
-    """The opening hours in the dataset's format, such as "10:00-23:00"."""
+    """The opening hours in the dataset's format, such as "10:00-23:00".
+
+    They are only for display. Restaurant.is_open decides whether it takes orders.
+    """
     if restaurant.opens_at is None or restaurant.closes_at is None:
         return None
     return f"{restaurant.opens_at:%H:%M}-{restaurant.closes_at:%H:%M}"

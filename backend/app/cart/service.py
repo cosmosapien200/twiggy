@@ -17,8 +17,7 @@ from app.cart.schemas import (
     ChangeQuantityInput,
 )
 from app.catalog.models import Dish, Restaurant
-from app.catalog.service import get_dishes, is_open, unsafe_reason
-from app.core import clock
+from app.catalog.service import get_dishes, unsafe_reason
 from app.core.errors import ConflictError, NotFoundError, UnsafeDishError
 from app.core.money import rupees
 from app.pricing.service import Delivery, Line, load_fee_tiers, plan_delivery
@@ -101,7 +100,7 @@ async def lock_checked_cart(
     Without allow_unsafe, even a dish whose warning the user accepted in the web app is refused.
     """
     checked = await _check(session, await lock_cart(session, user_id), allow_unsafe=allow_unsafe)
-    if not is_open(checked.restaurant, clock.now()):
+    if not checked.restaurant.is_open:
         raise ConflictError(f"{checked.restaurant.name} is closed right now")
     return checked
 
@@ -154,9 +153,10 @@ async def _save(session: AsyncSession, cart: Cart) -> CartOutput:
 async def _check(
     session: AsyncSession, cart: Cart, *, allow_unsafe: bool, only_dish_id: str | None = None
 ) -> CheckedCart:
-    """Apply every rule except opening hours. Adding, previewing and placing all go through here.
+    """Apply every rule but one. Adding, previewing and placing all go through here.
 
-    A cart can be filled while the restaurant is closed. Only ordering has to wait.
+    A closed restaurant isn't checked, so a cart can be filled before it opens.
+    lock_checked_cart refuses to order from one.
     only_dish_id limits the safety check to that dish.
     """
     if not cart.items:
@@ -232,7 +232,7 @@ async def _to_output(session: AsyncSession, user_id: UUID, items: Sequence[CartI
     total = sum(dishes[item.dish_id].price_paise * item.quantity for item in items)
     return CartOutput(
         restaurant=CartRestaurant(
-            id=restaurant.id, name=restaurant.name, is_open=is_open(restaurant, clock.now())
+            id=restaurant.id, name=restaurant.name, is_open=restaurant.is_open
         ),
         items=[
             CartItemOutput(

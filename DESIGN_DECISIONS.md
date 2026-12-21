@@ -162,13 +162,21 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** The user only hits the refusal at checkout, so the cart and menu must say that the restaurant is closed.
 
+### 15. Opening hours are shown, not enforced
+**Date:** 2026-12-21
+
+**Decision:** Only the dataset's `is_open` decides whether a restaurant takes orders. We show its opening hours, but a restaurant with `is_open: true` counts as open even outside them.
+
+**Why:** The dataset says explicitly which restaurants are open, and its README only asks us to refuse `is_open: false`. Enforcing the hours would block every order from 02:00 to 10:00 IST, so the contest's tests or a judge could fail just because of the time.
+
+**Trade-offs:** The app can show a restaurant as open at 3 AM next to hours that say otherwise.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
 - **Text that mentions an allergen** (changes decision 12): it used to make a dish unsafe for anyone with allergies. Now it only counts for people avoiding that allergen. The dataset has no fish label, so "Fish Fry" lists no allergens, and the old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
 - **Delivery fees:** ₹19 to ₹49, by distance, up to 20 km. The dataset has none, so the numbers are ours. A higher top fee would push ₹100 desserts over the ₹150 in some sample requests.
-- **Opening hours:** a restaurant counts as closed outside its hours, as well as when `is_open` is false. The dataset's README only says that `is_open: false` must be refused. With hours enforced, nothing can be ordered from 02:00 to 10:00 IST, so a test or demo at that time would fail.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 

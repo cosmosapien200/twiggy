@@ -364,6 +364,7 @@ export function RestaurantFacts({ restaurant, children }: { restaurant: SearchRe
       {restaurant.rating !== null && <li><Rating value={restaurant.rating} /></li>}
       <li>{restaurant.distance_km} km away</li>
       <li>{restaurant.delivery_fee === null ? 'Too far to deliver' : `${rupees(restaurant.delivery_fee)} delivery fee`}</li>
+      {restaurant.open_hours && <li>Hours {restaurant.open_hours.replace('-', '–')}</li>}
       {children}
     </ul>
   )

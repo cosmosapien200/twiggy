@@ -9,7 +9,6 @@ from app.catalog.service import (
     cuisine_of,
     find_dishes,
     get_restaurant_with_menu,
-    is_open,
     open_hours,
     unsafe_reason,
 )
@@ -77,7 +76,7 @@ async def search(
             deliveries[restaurant.id] = plan_delivery(tiers, restaurant, customer.location)
         delivery = deliveries[restaurant.id]
 
-        if delivery.fee_paise is None or not (wanted.include_closed or is_open(restaurant, now)):
+        if delivery.fee_paise is None or not (wanted.include_closed or restaurant.is_open):
             continue
         reason = unsafe_reason(dish, customer.diet, customer.allergens)
         if reason and not (allow_unsafe and wanted.include_unsafe):
@@ -96,7 +95,6 @@ async def search(
             restaurant=_summarise(
                 restaurants[restaurant_id],
                 deliveries[restaurant_id],
-                is_open(restaurants[restaurant_id], now),
             ),
             dishes=sorted(matches, key=lambda dish: _dish_order(dish, wanted.sort_by))[
                 :DISHES_PER_RESTAURANT
@@ -115,7 +113,7 @@ async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: str) -> 
     restaurant = await get_restaurant_with_menu(session, restaurant_id)
     delivery = plan_delivery(await load_fee_tiers(session), restaurant, customer.location)
     return MenuOutput(
-        restaurant=_summarise(restaurant, delivery, is_open(restaurant, clock.now())),
+        restaurant=_summarise(restaurant, delivery),
         dishes=[
             DishOutput(
                 **_describe(
@@ -151,7 +149,7 @@ def _result_order(result: SearchResult, sort_by: SortBy) -> tuple:
     return (rating, result.restaurant.id)
 
 
-def _summarise(restaurant: Restaurant, delivery: Delivery, open_now: bool) -> RestaurantSummary:
+def _summarise(restaurant: Restaurant, delivery: Delivery) -> RestaurantSummary:
     return RestaurantSummary(
         id=restaurant.id,
         name=restaurant.name,
@@ -161,7 +159,7 @@ def _summarise(restaurant: Restaurant, delivery: Delivery, open_now: bool) -> Re
         cuisine=restaurant.cuisine,
         price_band=restaurant.price_band,
         rating=restaurant.rating,
-        is_open=open_now,
+        is_open=restaurant.is_open,
         open_hours=open_hours(restaurant),
         distance_km=round(delivery.distance_km, 1),
         delivery_fee=None if delivery.fee_paise is None else rupees(delivery.fee_paise),
