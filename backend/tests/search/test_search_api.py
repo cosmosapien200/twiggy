@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 
 import pytest
 
@@ -133,5 +133,36 @@ async def test_menu_shows_every_dish_and_explains_unsafe_ones(client, session):
 
 
 async def test_unknown_restaurant(client):
-    response = await client.get("/api/restaurants/999/menu", headers=await new_user(client))
+    response = await client.get("/api/restaurants/R999/menu", headers=await new_user(client))
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("bad_id", ["R001%00", "x" * 51, "R 1"])
+async def test_malformed_id_is_refused(client, bad_id):
+    response = await client.get(f"/api/restaurants/{bad_id}/menu", headers=await new_user(client))
+    assert response.status_code == 422
+
+
+async def test_dish_without_a_cuisine_has_its_restaurants(client, session):
+    dishes = [make_dish("d1", name="Dosa"), make_dish("d2", name="Pizza", cuisine="Italian")]
+    await save(session, make_restaurant(cuisine="South Indian", dishes=dishes))
+    user = await new_user(client)
+    assert await search(client, user, cuisine="south indian") == ["Dosa"]
+    assert await search(client, user, cuisine="italian") == ["Pizza"]
+    menu = (await client.get("/api/restaurants/r1/menu", headers=user)).json()
+    assert {dish["name"]: dish["cuisine"] for dish in menu["dishes"]} == {
+        "Dosa": "South Indian",
+        "Pizza": "Italian",
+    }
+
+
+async def test_restaurant_details(client, session):
+    hours = {"opens_at": time(18), "closes_at": time(2)}
+    await save(session, make_restaurant("R010", price_band=3, dishes=[make_dish()], **hours))
+    menu = await client.get("/api/restaurants/R010/menu", headers=await new_user(client))
+    restaurant = menu.json()["restaurant"]
+    assert restaurant["id"] == "R010"
+    assert restaurant["city"] == "Bengaluru"
+    assert restaurant["price_band"] == 3
+    assert restaurant["open_hours"] == "18:00-02:00"
+    assert restaurant["is_open"] is False  # it is noon

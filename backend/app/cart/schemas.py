@@ -2,7 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.core.types import RowId
+from app.core.types import CatalogId
 
 MAX_QUANTITY = 20
 Quantity = Annotated[int, Field(ge=1, le=MAX_QUANTITY)]
@@ -14,7 +14,7 @@ AcceptedWarning = Annotated[
 
 
 class AddItemInput(BaseModel):
-    dish_id: RowId
+    dish_id: CatalogId
     quantity: Quantity = 1
     accept_warning: AcceptedWarning = None
 
@@ -25,7 +25,7 @@ class ChangeQuantityInput(BaseModel):
 
 
 class CartItemOutput(BaseModel):
-    dish_id: int
+    dish_id: str
     name: str
     quantity: int
     unit_price: float  # rupees
@@ -35,7 +35,7 @@ class CartItemOutput(BaseModel):
 
 
 class CartRestaurant(BaseModel):
-    id: int
+    id: str
     name: str
     is_open: bool
 

@@ -35,8 +35,8 @@ class CheckedCart:
     delivery: Delivery
     fee_paise: int
     lines: list[Line]
-    dish_names: dict[int, str]
-    warnings: dict[int, str]  # by dish id, all accepted by the user
+    dish_names: dict[str, str]
+    warnings: dict[str, str]  # by dish id, all accepted by the user
     eta_minutes: int
 
 
@@ -69,7 +69,7 @@ async def add_item(
 async def change_quantity(
     session: AsyncSession,
     user_id: UUID,
-    dish_id: int,
+    dish_id: str,
     data: ChangeQuantityInput,
     *,
     allow_unsafe: bool = False,
@@ -80,7 +80,7 @@ async def change_quantity(
     return await _save_item(session, cart, item, data.accept_warning, allow_unsafe)
 
 
-async def remove_item(session: AsyncSession, user_id: UUID, dish_id: int) -> CartOutput:
+async def remove_item(session: AsyncSession, user_id: UUID, dish_id: str) -> CartOutput:
     """Remove a dish. This skips the checks, so a cart with a problem can always be fixed."""
     cart = await lock_cart(session, user_id)
     cart.items.remove(_require_item(cart, dish_id))
@@ -149,7 +149,7 @@ async def _save(session: AsyncSession, cart: Cart) -> CartOutput:
 
 
 async def _check(
-    session: AsyncSession, cart: Cart, *, allow_unsafe: bool, only_dish_id: int | None = None
+    session: AsyncSession, cart: Cart, *, allow_unsafe: bool, only_dish_id: str | None = None
 ) -> CheckedCart:
     """Apply every rule for ordering. Adding, previewing and placing all go through here.
 
@@ -160,7 +160,7 @@ async def _check(
     dishes = await get_dishes(session, [item.dish_id for item in cart.items])
     customer = await get_customer(session, cart.user_id)
 
-    warnings: dict[int, str] = {}
+    warnings: dict[str, str] = {}
     for item in cart.items:
         dish = dishes[item.dish_id]
         if reason := unsafe_reason(dish, customer.diet, customer.allergens):
@@ -196,7 +196,7 @@ async def _check(
     )
 
 
-def _only_restaurant(items: Sequence[CartItem], dishes: dict[int, Dish]) -> Restaurant:
+def _only_restaurant(items: Sequence[CartItem], dishes: dict[str, Dish]) -> Restaurant:
     first = dishes[items[0].dish_id].restaurant
     for item in items:
         if dishes[item.dish_id].restaurant_id != first.id:
@@ -207,11 +207,11 @@ def _only_restaurant(items: Sequence[CartItem], dishes: dict[int, Dish]) -> Rest
     return first
 
 
-def _find_item(cart: Cart, dish_id: int) -> CartItem | None:
+def _find_item(cart: Cart, dish_id: str) -> CartItem | None:
     return next((item for item in cart.items if item.dish_id == dish_id), None)
 
 
-def _require_item(cart: Cart, dish_id: int) -> CartItem:
+def _require_item(cart: Cart, dish_id: str) -> CartItem:
     item = _find_item(cart, dish_id)
     if item is None:
         raise NotFoundError("This dish isn't in your cart")

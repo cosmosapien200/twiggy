@@ -114,7 +114,7 @@ function DishControl({
 
 export function Stepper({
   dishId, name, quantity, canIncrease = true,
-}: { dishId: number; name: string; quantity: number; canIncrease?: boolean }) {
+}: { dishId: string; name: string; quantity: number; canIncrease?: boolean }) {
   const { setQuantity, remove, busyDishes } = useCartActions()
   const busy = busyDishes.has(dishId)
   const button = 'grid size-10 place-items-center outline-none hover:bg-white/15 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-turmeric disabled:opacity-40'

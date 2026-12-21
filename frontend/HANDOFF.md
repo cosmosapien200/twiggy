@@ -80,7 +80,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 - **Times** are ISO 8601 in UTC. Show them in the user's time zone.
 - **Names and descriptions are untrusted.** Some contain fake instructions on purpose. Render them as plain text, never as HTML.
 - **There are no images** in the data. Design without photos, and don't use stock photos that suggest what a dish looks like.
-- **Ids** of restaurants and dishes change when the data is reloaded. Don't hardcode them.
+- **Ids** of restaurants and dishes are text, such as `R001` and `D0001`. They come from the contest's dataset.
 
 ## Profile
 
@@ -98,7 +98,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 
 - `diet`: `veg`, `jain`, `eggetarian` or `nonveg`.
 - `allergens` is required. Send `[]` for none, but make the user choose, so nobody skips the question by accident. Use these fixed options: `celery`, `coconut`, `dairy`, `egg`, `fish`, `gluten`, `lupin`, `mustard`, `peanut`, `sesame`, `shellfish`, `soy`, `sulphite`, `tree_nut`.
-- `city`: Ahmedabad, Bengaluru, Chandigarh, Chennai, Delhi, Gurugram, Hyderabad, Jaipur, Kochi, Kolkata, Lucknow, Mumbai, Noida or Pune. No endpoint lists them, so keep them in one constant. **Only Bengaluru, Chennai, Delhi, Hyderabad, Mumbai and Pune have restaurants** in the current practice data, so list those first and default to one of them.
+- `city`: Ahmedabad, Bengaluru, Chandigarh, Chennai, Delhi, Gurugram, Hyderabad, Jaipur, Kochi, Kolkata, Lucknow, Mumbai, Noida or Pune. No endpoint lists them, so keep them in one constant. **Only Bengaluru, Chennai, Delhi, Hyderabad, Mumbai and Pune have restaurants** in the contest's dataset, so list those first and default to one of them.
 - `latitude` and `longitude` go together or not at all. Without them, distance is measured from the city centre.
 - `default_budget` is in whole rupees, and optional.
 - `PUT` replaces everything: a field you leave out is cleared.
@@ -111,7 +111,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 | Parameter | Meaning |
 |---|---|
 | `query` | Part of a dish or restaurant name |
-| `cuisine` | Exact name, in any case: Chinese, Desserts, Fast Food, Healthy, Italian, Mughlai, North Indian or South Indian in the current data |
+| `cuisine` | Exact name, in any case: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian or Street Food in the current data |
 | `veg_only` | `true` for vegetarian dishes only |
 | `min_rating` | The **restaurant's** rating, 0 to 5 |
 | `min_spice`, `max_spice` | 0 (not spicy) to 5 (hottest) |
@@ -130,18 +130,22 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
   "results": [
     {
       "restaurant": {
-        "id": 336,
+        "id": "R036",
         "name": "Saffron Kitchen Indiranagar",
         "description": "North Indian and Italian favourites, made to order.",
+        "city": "Bengaluru",
         "area": "Indiranagar",
+        "cuisine": "North Indian",
+        "price_band": 2,
         "rating": 4.7,
         "is_open": true,
+        "open_hours": "10:00-23:00",
         "distance_km": 0.2,
         "delivery_fee": 19.0
       },
       "dishes": [
         {
-          "id": 6163,
+          "id": "D0880",
           "name": "Jain Paneer Masala",
           "description": "Our jain paneer masala, cooked fresh.",
           "cuisine": "North Indian",
@@ -168,17 +172,18 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 - Menu dishes have the same fields except `total`.
 - `food_type` is `veg`, `egg` or `nonveg`.
 - If `allergens_known` is false, say "Allergens not confirmed". Never show it as "no allergens".
-- These can be null: `description`, `area`, `rating`, `spice_level` and `delivery_fee`. A null `delivery_fee` means the restaurant is too far to deliver, which only a menu can show.
+- `price_band` goes from 1 (cheapest) to 4 (priciest). `open_hours` is in Indian time and can run past midnight, such as `18:00-02:00`. `is_open` already takes it into account.
+- These can be null: `description`, `area`, `price_band`, `open_hours`, `rating`, `spice_level` and `delivery_fee`. A null `delivery_fee` means the restaurant is too far to deliver, which only a menu can show.
 - On the menu of a closed or too distant restaurant, disable "Add".
 
 ## Cart
 
 ```json
 {
-  "restaurant": { "id": 450, "name": "Marigold House Jayanagar", "is_open": true },
+  "restaurant": { "id": "R045", "name": "Marigold House Jayanagar", "is_open": true },
   "items": [
     {
-      "dish_id": 9024,
+      "dish_id": "D1120",
       "name": "Thai Peanut Salad",
       "quantity": 2,
       "unit_price": 219.0,
@@ -202,7 +207,7 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 If `unsafe_reason` isn't null, show the popup first, then send that exact text as `accept_warning`:
 
 ```json
-{ "dish_id": 9024, "quantity": 2, "accept_warning": "It contains peanut" }
+{ "dish_id": "D1120", "quantity": 2, "accept_warning": "It contains peanut" }
 ```
 
 Without it, or if the warning has changed since, the API returns 422. Show the popup again with the new `warning`:
@@ -210,7 +215,7 @@ Without it, or if the warning has changed since, the API returns 422. Show the p
 ```json
 {
   "detail": "Thai Peanut Salad isn't safe for you. It contains peanut.",
-  "dish_id": 9024,
+  "dish_id": "D1120",
   "warning": "It contains peanut"
 }
 ```
@@ -229,7 +234,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   "restaurant": "Marigold House Jayanagar",
   "items": [
     {
-      "dish_id": 9024,
+      "dish_id": "D1120",
       "name": "Thai Peanut Salad",
       "quantity": 2,
       "unit_price": 219.0,
@@ -252,7 +257,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 
 - A confirmation id works once, lasts 10 minutes, and stops working if the cart, address or delivery fee changes. If placing returns 409, show the message and make a new preview. **Never place the new one automatically**: the bill may be different, so the user must confirm it.
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
-- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. No endpoint lists coupons. The practice data has `TWIGGY50`, `FLAT75` and `PIZZA20`.
+- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. No endpoint lists coupons. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
 - `over_default_budget` is only a notice. It doesn't block the order.
 - `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
 - Placing empties the cart, so refresh it.

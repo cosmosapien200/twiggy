@@ -20,7 +20,7 @@ async def add(client, user, dish, quantity=1):
     return await client.post("/api/cart/items", json=body, headers=user)
 
 
-async def read(client, user) -> dict[int, int]:
+async def read(client, user) -> dict[str, int]:
     """Return the cart as {dish id: quantity}."""
     cart = (await client.get("/api/cart", headers=user)).json()
     return {item["dish_id"]: item["quantity"] for item in cart["items"]}
@@ -116,6 +116,6 @@ async def test_quantity_limits(client, restaurant):
 
 
 async def test_unknown_dish(client):
-    body = {"dish_id": 999}
+    body = {"dish_id": "D9999"}
     response = await client.post("/api/cart/items", json=body, headers=await new_user(client))
     assert response.status_code == 404

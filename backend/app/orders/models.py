@@ -57,7 +57,7 @@ class OrderPreviewItem(Base):
     preview_id: Mapped[UUID] = mapped_column(
         ForeignKey("order_previews.id", ondelete="CASCADE"), primary_key=True
     )
-    dish_id: Mapped[int] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
     dish_name: Mapped[str]
     unit_price_paise: Mapped[int]
     quantity: Mapped[int]

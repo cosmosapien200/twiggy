@@ -132,7 +132,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - The same goes for dishes that don't fit the user's diet.
 - The user accepts the exact warning shown. If it changes, such as after adding an allergy, they are asked again.
 - Search hides unsafe dishes unless the user asks to see them. Menus always show them, tagged.
-- If a dish's name or description mentions an allergen missing from its list, it is unsafe for anyone with allergies. This text can never make a dish safer.
+- If a dish's name or description mentions one of the user's allergens and its list leaves it out, it is unsafe for them. This text can never make a dish safer.
 
 **Why:** People order for friends and family, so a complete block would get in their way. A person can read a warning and decide. An agent can misunderstand, or be tricked by text in a menu.
 
@@ -142,10 +142,24 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - A false alarm, such as "peanut-free" in a description, blocks agents from ordering a dish that is fine.
 - A user who really wants an agent to order for a friend has to finish in the web app.
 
+### 13. The dataset's ids are our ids
+**Date:** 2026-12-21
+
+**Decision:** Restaurants and dishes use the contest dataset's ids, such as `R001` and `D0001`, as primary keys. The import stops on any field it doesn't recognise, so no data is lost without us noticing.
+
+**Why:** The contest's tests call our tools with these ids. Having only one id means the API, MCP server and database can't mix two up, and reloading the data doesn't change them.
+
+**Trade-offs:**
+- Adding a restaurant ourselves means choosing an id for it.
+- Text keys are slightly larger and slower than numbers, which doesn't matter at 3,000 dishes.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
+- **Text that mentions an allergen** (changes decision 12): it used to make a dish unsafe for anyone with allergies. Now it only counts for people avoiding that allergen. The dataset has no fish label, so "Fish Fry" lists no allergens, and the old rule stopped agents from ordering all 93 of them for someone allergic to peanuts.
+- **Delivery fees:** ₹19 to ₹49, by distance, up to 20 km. The dataset has none, so the numbers are ours. A higher top fee would push ₹100 desserts over the ₹150 in some sample requests.
+- **Opening hours:** we refuse orders outside a restaurant's hours. The dataset's README only says that `is_open: false` must be refused. With hours enforced, nothing can be ordered from 02:00 to 10:00 IST, so a test or demo at that time would fail.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 - **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 

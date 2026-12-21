@@ -1,8 +1,8 @@
-"""Generate stand-in data until we have the contest's dataset.
+"""Generate stand-in data, for tests and for anyone without the contest's dataset.
 
-Writes 120 restaurants and 3,000 dishes to data/synthetic/. The seed is fixed, so everyone gets the
-same files. Some rows are traps on purpose: missing allergens, closed restaurants and descriptions
-containing prompt injections.
+Writes 120 restaurants and 3,000 dishes to data/synthetic/, in the dataset's format plus a few extra
+fields. The seed is fixed, so everyone gets the same files. Some rows are traps on purpose: missing
+allergens, closed restaurants and descriptions containing prompt injections.
 """
 
 import json
@@ -160,7 +160,6 @@ DISHES = {
         Fresh Fruit Custard|jain|0|120|5|milk""",
 }
 
-SPICE_LABELS = ["none", "mild", "medium", "hot", "extra hot"]
 FIRST_NAMES = [
     "Saffron",
     "Tamarind",
@@ -209,12 +208,13 @@ def generate() -> dict[str, list[dict]]:
                 "description": description,
                 "city": city,
                 "area": areas[index % len(areas)],
-                "latitude": round(latitude + rng.uniform(-0.06, 0.06), 5),
-                "longitude": round(longitude + rng.uniform(-0.06, 0.06), 5),
+                "cuisine": own_cuisines[0],
+                "price_band": 1 + index % 4,
+                "lat": round(latitude + rng.uniform(-0.06, 0.06), 5),
+                "lng": round(longitude + rng.uniform(-0.06, 0.06), 5),
                 "rating": round(rng.uniform(3.2, 4.9), 1),
                 "is_open": index % 17 != 11,
-                "opens_at": "09:00" if has_hours else None,
-                "closes_at": "23:30" if has_hours else None,
+                "open_hours": "09:00-23:30" if has_hours else None,
             }
         )
 
@@ -230,55 +230,21 @@ def generate() -> dict[str, list[dict]]:
                     "restaurant_id": restaurant_id,
                     "name": name,
                     "description": f"Our {name.lower()}, cooked fresh.",
-                    "cuisine": cuisine,
-                    "type": {"jain": "veg", "nonveg": "non-veg"}.get(kind, kind),
+                    # Like the database, only set when it differs from the restaurant's.
+                    "cuisine": None if cuisine == own_cuisines[0] else cuisine,
+                    "veg_type": "veg" if kind == "jain" else kind,
                     "jain_friendly": kind == "jain",
-                    "spice_level": SPICE_LABELS[int(spice)],
+                    "spice_level": int(spice),
                     # null means the restaurant didn't say, which isn't the same as none.
                     "allergens": None
                     if rng.random() < 0.06
                     else [label for label in allergens.split(",") if label],
                     "price": max(20, round(int(price) * rng.uniform(0.85, 1.25) / 5) * 5 - 1),
-                    "prep_time_minutes": int(prep) + rng.randint(-2, 6),
+                    "prep_minutes": int(prep) + rng.randint(-2, 6),
                     "rating": round(rng.uniform(3.0, 5.0), 1),
                 }
             )
-    return {"restaurants": restaurants, "dishes": dishes, "offers": _offers(restaurants, dishes)}
-
-
-def _offers(restaurants: list[dict], dishes: list[dict]) -> list[dict]:
-    pizzas = [dish["id"] for dish in dishes if "Pizza" in dish["name"]]
-    return [
-        {
-            "title": "Free delivery on orders of ₹199 or more",
-            "discount_type": "free_delivery",
-            "min_order": 199,
-        },
-        {
-            "code": "TWIGGY50",
-            "title": "50% off up to ₹100 on orders of ₹149 or more",
-            "discount_type": "percent",
-            "percent_off": 50,
-            "max_discount": 100,
-            "min_order": 149,
-            "max_uses_per_user": 1,
-        },
-        {
-            "code": "FLAT75",
-            "title": "₹75 off orders of ₹499 or more at selected restaurants",
-            "discount_type": "flat",
-            "amount_off": 75,
-            "min_order": 499,
-            "restaurant_ids": [restaurant["id"] for restaurant in restaurants[::4]],
-        },
-        {
-            "code": "PIZZA20",
-            "title": "20% off pizzas",
-            "discount_type": "percent",
-            "percent_off": 20,
-            "dish_ids": pizzas,
-        },
-    ]
+    return {"restaurants": restaurants, "dishes": dishes}
 
 
 def main() -> None:

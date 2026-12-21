@@ -21,7 +21,7 @@ backend/
     search/        # finding dishes, menus, ETA
     cart/
     orders/        # preview, confirmation, placing, status simulator
-  seed/            # synthetic data and the importer
+  seed/            # the dataset importer and stand-in data
   migrations/
   tests/           # same folders as app/
 ```
@@ -62,7 +62,7 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 | `auth` | `users`, `auth_tokens` | Users are registered, guest or eval. Only token hashes are stored. |
 | `profile` | `profiles`, `profile_allergens` | One profile per user. No coordinates means use the city centre |
 | `locations` | `cities` | The initial migration adds a starting set |
-| `catalog` | `restaurants`, `dishes`, `dish_allergens` | Names and descriptions are untrusted text |
+| `catalog` | `restaurants`, `dishes`, `dish_allergens` | Ids are the dataset's, such as `R001` and `D0001`. Names and descriptions are untrusted text |
 | `pricing` | `delivery_fee_tiers`, `offers`, `offer_restaurants`, `offer_dishes` | See below |
 | `cart` | `carts`, `cart_items` | One cart per user, from one restaurant at a time |
 | `orders` | `order_previews`, `order_preview_items`, `orders` | A preview's id is the confirmation id. An order is a confirmed preview |
@@ -81,7 +81,7 @@ The tables follow third normal form (3NF): each fact is stored once, and anythin
 | Item total and final total | Preview items, delivery fee and discount |
 | Order items, bill and address | The confirmed preview |
 | A cart's restaurant | Its dishes |
-| A restaurant's cuisines | Its dishes |
+| A dish's cuisine | Its restaurant, unless the dish has its own |
 
 Two things look repeated on purpose:
 
@@ -126,7 +126,7 @@ If a dish's price changes after the preview, the user pays the price they confir
 
 ### Unsafe dishes
 
-A dish is unsafe if it doesn't fit the user's diet, contains one of their allergens, or might. `why_unsafe` in `safety/rules.py` decides, and lists every reason.
+A dish is unsafe if it doesn't fit the user's diet, contains one of their allergens, or might. `why_unsafe` in `safety/rules.py` decides, and lists every reason. A dish might contain an allergen if its name or description mentions one that its list leaves out.
 
 - **Web app:** adding an unsafe dish fails with the `warning`. If the user accepts it, the web app sends the same text back in `accept_warning`, and it is saved in `cart_items.accepted_warning`. Every later check compares it with the current warning, so a new allergy needs a new confirmation. The order keeps the warning too.
 - **Agents:** service functions refuse unsafe dishes unless called with `allow_unsafe=True`. Only the web app's routes do that. The MCP server must never pass it. Without it, dishes the user accepted in the web app are refused too, because both share one cart.

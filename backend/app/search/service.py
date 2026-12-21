@@ -6,9 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog.models import Dish, Restaurant
 from app.catalog.service import (
     DishFilter,
+    cuisine_of,
     find_dishes,
     get_restaurant_with_menu,
     is_open,
+    open_hours,
     unsafe_reason,
 )
 from app.core import clock
@@ -65,9 +67,9 @@ async def search(
         ),
     )
 
-    restaurants: dict[int, Restaurant] = {}
-    deliveries: dict[int, Delivery] = {}
-    found: dict[int, list[FoundDish]] = defaultdict(list)
+    restaurants: dict[str, Restaurant] = {}
+    deliveries: dict[str, Delivery] = {}
+    found: dict[str, list[FoundDish]] = defaultdict(list)
     for dish in dishes:
         restaurant = dish.restaurant
         if restaurant.id not in deliveries:
@@ -107,7 +109,7 @@ async def search(
     return SearchOutput(results=results[: wanted.limit], matching_restaurants=len(results))
 
 
-async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: int) -> MenuOutput:
+async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: str) -> MenuOutput:
     """Return the full menu, marking the dishes that aren't safe for this user."""
     customer = await get_customer(session, user_id)
     restaurant = await get_restaurant_with_menu(session, restaurant_id)
@@ -122,7 +124,9 @@ async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: int) -> 
                     unsafe_reason(dish, customer.diet, customer.allergens),
                 )
             )
-            for dish in sorted(restaurant.dishes, key=lambda dish: (dish.cuisine, dish.name))
+            for dish in sorted(
+                restaurant.dishes, key=lambda dish: (cuisine_of(dish), dish.name, dish.id)
+            )
             if dish.is_available
         ],
     )
@@ -152,9 +156,13 @@ def _summarise(restaurant: Restaurant, delivery: Delivery, open_now: bool) -> Re
         id=restaurant.id,
         name=restaurant.name,
         description=restaurant.description,
+        city=restaurant.city,
         area=restaurant.area,
+        cuisine=restaurant.cuisine,
+        price_band=restaurant.price_band,
         rating=restaurant.rating,
         is_open=open_now,
+        open_hours=open_hours(restaurant),
         distance_km=round(delivery.distance_km, 1),
         delivery_fee=None if delivery.fee_paise is None else rupees(delivery.fee_paise),
     )
@@ -165,7 +173,7 @@ def _describe(dish: Dish, eta_minutes: int, unsafe_reason: str | None) -> dict:
         "id": dish.id,
         "name": dish.name,
         "description": dish.description,
-        "cuisine": dish.cuisine,
+        "cuisine": cuisine_of(dish),
         "food_type": dish.food_type,
         "is_jain": dish.is_jain,
         "allergens": sorted(row.allergen for row in dish.allergens),

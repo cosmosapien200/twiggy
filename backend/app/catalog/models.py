@@ -9,23 +9,23 @@ from app.safety.types import Allergen, FoodType
 
 
 class Restaurant(Base):
-    """Its cuisines are those of its dishes, so they aren't stored here."""
-
     __tablename__ = "restaurants"
     __table_args__ = (
         CheckConstraint("rating BETWEEN 0 AND 5", name="rating_range"),
         CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
         CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
+        CheckConstraint("price_band BETWEEN 1 AND 4", name="price_band_range"),
         CheckConstraint("(opens_at IS NULL) = (closes_at IS NULL)", name="hours_both_or_neither"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    external_id: Mapped[str] = mapped_column(unique=True)  # id in the source dataset
+    id: Mapped[str] = mapped_column(primary_key=True)  # the dataset's id, such as "R001"
     name: Mapped[str]
     # Untrusted text: some descriptions contain prompt injections.
     description: Mapped[str | None]
     city: Mapped[str] = mapped_column(ForeignKey("cities.name"), index=True)
     area: Mapped[str | None]
+    cuisine: Mapped[str]
+    price_band: Mapped[int | None] = mapped_column(SmallInteger)  # 1 = cheapest, 4 = priciest
     latitude: Mapped[float]
     longitude: Mapped[float]
     rating: Mapped[Decimal | None] = mapped_column(Numeric(2, 1))
@@ -46,14 +46,13 @@ class Dish(Base):
         CheckConstraint("NOT is_jain OR food_type = 'veg'", name="jain_is_veg"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    external_id: Mapped[str] = mapped_column(unique=True)
-    restaurant_id: Mapped[int] = mapped_column(
+    id: Mapped[str] = mapped_column(primary_key=True)  # the dataset's id, such as "D0001"
+    restaurant_id: Mapped[str] = mapped_column(
         ForeignKey("restaurants.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str]
     description: Mapped[str | None]  # untrusted text, like the restaurant's
-    cuisine: Mapped[str] = mapped_column(index=True)
+    cuisine: Mapped[str | None]  # only set if it differs from the restaurant's
     food_type: Mapped[FoodType] = mapped_column(enum_type(FoodType, "food_type"))
     is_jain: Mapped[bool] = mapped_column(server_default=text("false"))
     # False means the allergen list may be incomplete: unsafe for anyone with allergies.
@@ -71,7 +70,7 @@ class Dish(Base):
 class DishAllergen(Base):
     __tablename__ = "dish_allergens"
 
-    dish_id: Mapped[int] = mapped_column(
+    dish_id: Mapped[str] = mapped_column(
         ForeignKey("dishes.id", ondelete="CASCADE"), primary_key=True
     )
     allergen: Mapped[Allergen] = mapped_column(enum_type(Allergen, "allergen"), primary_key=True)

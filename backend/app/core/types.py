@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import StringConstraints
 
-# An id from a client, limited to what the database column can hold.
-RowId = Annotated[int, Field(gt=0, le=2_147_483_647)]
+# A restaurant or dish id from a client, such as "R001" or "D0001".
+CatalogId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,50}$")]

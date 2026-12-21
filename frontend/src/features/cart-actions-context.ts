@@ -6,7 +6,7 @@ export type DishToAdd = Pick<Dish, 'id' | 'name' | 'unsafe_reason'>
 
 /** Each change resolves to whether the cart changed. Errors are shown, not thrown. */
 export interface CartActions {
-  add(dish: DishToAdd, restaurant: { id: number; name: string }): Promise<boolean>
+  add(dish: DishToAdd, restaurant: { id: string; name: string }): Promise<boolean>
   setQuantity(item: Pick<CartItem, 'dish_id' | 'name'>, quantity: number): Promise<boolean>
   remove(item: Pick<CartItem, 'dish_id'>): Promise<boolean>
   confirmAgain(
@@ -18,7 +18,7 @@ export interface CartActions {
 }
 
 export const CartActionsContext = createContext<
-  (CartActions & { busyDishes: ReadonlySet<number> }) | null
+  (CartActions & { busyDishes: ReadonlySet<string> }) | null
 >(null)
 
 export function useCartActions() {

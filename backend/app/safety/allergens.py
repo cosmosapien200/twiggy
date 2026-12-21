@@ -47,15 +47,24 @@ def parse_allergens(labels: Iterable[str]) -> set[Allergen]:
     return found
 
 
-def unlisted_mentions(text: str, listed: Collection[Allergen]) -> list[str]:
-    """Return the words in a dish's text that name an allergen missing from its list.
+def unlisted_mentions(
+    text: str, listed: Collection[Allergen], avoid: Collection[Allergen]
+) -> list[str]:
+    """Return the words in a dish's text that name an allergen to avoid that its list leaves out.
+
+    Other missing allergens don't count: the contest's dataset has no fish label, so "Fish Fry"
+    lists nothing, and that is no reason to refuse it to someone allergic to peanuts.
 
     A vague word such as "nuts" is fine if the list has anything it could mean. "Peanut-free" still
     counts as a mention: a false alarm is safer than trusting text anyone could have written.
     """
     text = _PLANT_MILK.sub(r"\1", text.lower())  # coconut milk isn't dairy
     words = set(re.findall(r"[a-z]+", text))
-    return sorted(word for word in words if (match := _find(word)) and not match & set(listed))
+    return sorted(
+        word
+        for word in words
+        if (match := _find(word)) and match & set(avoid) and not match & set(listed)
+    )
 
 
 def _find(name: str) -> set[Allergen] | None:

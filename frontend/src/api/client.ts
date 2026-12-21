@@ -5,7 +5,7 @@ const SERVER_MESSAGE = 'Something went wrong on our side. Try again in a moment.
 
 interface ErrorBody {
   detail?: string | { loc: (string | number)[]; msg: string }[]
-  dish_id?: number
+  dish_id?: string
   warning?: string
 }
 
@@ -13,7 +13,7 @@ interface ErrorBody {
 export class ApiError extends Error {
   readonly status: number // 0 means there was no answer at all
   readonly fields: Record<string, string> // message by field name
-  readonly unsafe: { dishId: number; warning: string } | null
+  readonly unsafe: { dishId: string; warning: string } | null
 
   constructor(status: number, body: ErrorBody | null) {
     const fields: Record<string, string> = {}
