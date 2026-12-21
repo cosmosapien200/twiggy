@@ -1,0 +1,33 @@
+meta {
+  name: Replace profile
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/api/profile
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "city": "Bengaluru",
+    "address": "12 MG Road",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "default_budget": 250
+  }
+}
+
+docs {
+  Private. Replaces the whole profile, so send every required field.
+  diet: veg | jain | eggetarian | nonveg. allergens is required (send [] for none).
+  latitude and longitude must be sent together, or not at all. budget is whole rupees.
+}

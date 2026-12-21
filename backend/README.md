@@ -38,7 +38,7 @@ Then start the API:
 uv run uvicorn app.main:api --reload
 ```
 
-Interactive API docs are at http://localhost:8000/docs.
+Interactive API docs are at http://localhost:8000/docs. To call every endpoint from [Bruno](https://www.usebruno.com/), open the [`bruno/`](../bruno/README.md) collection.
 
 ## Data
 

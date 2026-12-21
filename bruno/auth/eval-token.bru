@@ -1,0 +1,32 @@
+meta {
+  name: Eval token
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/eval/token
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "city": "Bengaluru",
+    "budget": 500
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.token) {
+    bru.setEnvVar("token", res.body.token);
+  }
+}
+
+docs {
+  Public. The contest's test contract: creates a fresh user and returns a token,
+  saved to the token variable. The quickest way to get a token for testing.
+  diet: veg | jain | eggetarian | nonveg. allergens and budget are optional.
+}

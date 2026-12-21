@@ -1,0 +1,21 @@
+meta {
+  name: Track order
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/orders/{{orderId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Tracks one order. Uses the orderId saved by "Place order" or "List orders".
+  Status works out from the clock: PLACED -> ACCEPTED (20s) -> PREPARING (1m) ->
+  OUT_FOR_DELIVERY (2m) -> DELIVERED (3m).
+}

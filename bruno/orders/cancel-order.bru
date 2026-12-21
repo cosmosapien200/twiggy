@@ -1,0 +1,21 @@
+meta {
+  name: Cancel order
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/orders/{{orderId}}/cancel
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Private. Cancels an order that has not left for delivery yet.
+  Uses the orderId saved by "Place order" or "List orders".
+  Only allowed while the status is PLACED, ACCEPTED or PREPARING.
+}

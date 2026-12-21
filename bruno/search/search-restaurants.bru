@@ -1,0 +1,47 @@
+meta {
+  name: Search restaurants
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/restaurants
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  query: paneer
+  ~cuisine: North Indian
+  ~veg_only: true
+  ~min_rating: 4
+  ~min_spice: 0
+  ~max_spice: 5
+  ~max_total: 300
+  ~max_eta_minutes: 45
+  ~include_closed: false
+  sort_by: rating
+  limit: 10
+}
+
+script:post-response {
+  const body = res.body;
+  if (body && body.results && body.results.length > 0) {
+    const first = body.results[0];
+    bru.setVar("restaurantId", first.restaurant.id);
+    if (first.dishes && first.dishes.length > 0) {
+      bru.setVar("dishId", first.dishes[0].id);
+    }
+  }
+}
+
+docs {
+  Private. Searches for dishes this user can safely order.
+  Saves the first result's restaurant id and dish id for the menu and cart requests.
+  Optional filters are disabled (~); remove the ~ to enable one.
+  sort_by: rating | eta | price. Unsafe dishes never appear here.
+}
