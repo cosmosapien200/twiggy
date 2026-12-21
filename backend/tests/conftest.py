@@ -6,8 +6,15 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from app.core import clock
@@ -64,6 +71,39 @@ async def client(connection: AsyncConnection) -> AsyncIterator[AsyncClient]:
 
     async def get_test_session() -> AsyncIterator[AsyncSession]:
         async with open_session(connection) as session:
+            yield session
+
+    api.dependency_overrides[get_session] = get_test_session
+    async with AsyncClient(transport=ASGITransport(api), base_url="http://test") as client:
+        yield client
+    api.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def committing_engine(database_url: str) -> AsyncIterator[AsyncEngine]:
+    """For tests that need separate connections, which only see each other's committed changes.
+
+    Nothing is undone automatically, so the tables are emptied afterwards. Cities are kept, because
+    a migration adds them.
+    """
+    engine = create_async_engine(database_url, poolclass=NullPool)
+    try:
+        yield engine
+    finally:
+        async with engine.begin() as connection:
+            await connection.execute(
+                text("TRUNCATE users, restaurants, offers, delivery_fee_tiers CASCADE")
+            )
+        await engine.dispose()
+
+
+@pytest.fixture
+async def concurrent_client(committing_engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
+    """Calls the API with a separate database connection for each request, as in the real app."""
+    make_session = async_sessionmaker(committing_engine, expire_on_commit=False)
+
+    async def get_test_session() -> AsyncIterator[AsyncSession]:
+        async with make_session() as session:
             yield session
 
     api.dependency_overrides[get_session] = get_test_session
