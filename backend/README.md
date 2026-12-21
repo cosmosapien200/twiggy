@@ -59,7 +59,7 @@ We don't have the contest's dataset yet, so `seed/generate.py` makes a stand-in:
 | `POST /api/auth/logout` | Yes | Revoke the token used for this request |
 | `GET /api/profile` | Yes | Show the profile |
 | `PUT /api/profile` | Yes | Replace the whole profile |
-| `GET /api/restaurants` | Yes | Search for dishes the user can safely order |
+| `GET /api/restaurants` | Yes | Search for dishes the user can safely order, or all dishes with `include_unsafe` |
 | `GET /api/restaurants/{id}/menu` | Yes | Show a full menu, marking unsafe dishes |
 | `GET /api/cart` | Yes | Show the cart |
 | `DELETE /api/cart` | Yes | Empty the cart |

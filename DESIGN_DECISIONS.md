@@ -125,6 +125,23 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** Totals and an order's restaurant need joins or sums, which is fine at this size.
 
+### 12. People can order unsafe food in the web app, agents can't
+**Date:** 2026-12-21. The backend part is built. The MCP server and web app aren't yet.
+
+**Decision:** The web app tags dishes that contain the user's allergens, and lets them order one after a confirmation dialog. The MCP server always refuses these dishes, with no way to override it.
+- The same goes for dishes that don't fit the user's diet.
+- The user accepts the exact warning shown. If it changes, such as after adding an allergy, they are asked again.
+- Search hides unsafe dishes unless the user asks to see them. Menus always show them, tagged.
+- If a dish's name or description mentions an allergen missing from its list, it is unsafe for anyone with allergies. This text can never make a dish safer.
+
+**Why:** People order for friends and family, so a complete block would get in their way. A person can read a warning and decide. An agent can misunderstand, or be tricked by text in a menu.
+
+**Trade-offs:**
+- The two channels behave differently, so the backend must know which one a request came from.
+- The web app and MCP server share a cart. The MCP server must also refuse to preview or order a cart containing an unsafe dish that was confirmed in the web app.
+- A false alarm, such as "peanut-free" in a description, blocks agents from ordering a dish that is fine.
+- A user who really wants an agent to order for a friend has to finish in the web app.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.

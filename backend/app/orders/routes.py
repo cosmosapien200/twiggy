@@ -13,12 +13,12 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 @router.post("/preview")
 async def preview_order(data: PreviewInput, user: CurrentUser, session: Session) -> PreviewOutput:
     """Show the final bill and get the confirmation id needed to place the order."""
-    return await service.preview_order(session, user.id, data.coupon_code)
+    return await service.preview_order(session, user.id, data.coupon_code, allow_unsafe=True)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def place_order(data: PlaceOrderInput, user: CurrentUser, session: Session) -> OrderOutput:
-    return await service.place_order(session, user.id, data.confirmation_id)
+    return await service.place_order(session, user.id, data.confirmation_id, allow_unsafe=True)
 
 
 @router.get("")

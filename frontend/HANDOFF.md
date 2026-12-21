@@ -1,0 +1,322 @@
+# Backend handoff for the frontend
+
+Everything you need to build Twiggy's web app against the existing backend. Twiggy is a food delivery app: people search for dishes, fill a cart, confirm a bill and track the order.
+
+**Read these too:**
+- [REQUIREMENTS.md](REQUIREMENTS.md): required behaviour for unsafe food. Don't skip it.
+- [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md): decision 9 is the frontend stack, decision 12 is unsafe food.
+
+**The live API docs are the source of truth** for fields and types: http://localhost:8000/docs, or `/openapi.json`. If this file disagrees with them, trust them and fix this file.
+
+## Scope
+
+Build now: sign-up, login, guest access, profile, search, menu, cart, order preview, order tracking and order history.
+
+Not available yet: the Genie chat agent and the MCP server. Leave room for a chat panel, but don't build one or fake its replies. If something needs a backend change, say so instead of working around it.
+
+## Stack
+
+React, Vite, TypeScript, Tailwind, shadcn/ui and TanStack Query, with Bun for packages. This is already decided. The app goes in `frontend/`.
+
+## Connect to the API
+
+Start the backend by following [backend/README.md](../backend/README.md). It runs at `http://localhost:8000`, and every path starts with `/api`.
+
+**The backend has no CORS setup**, so the browser blocks direct calls from another port. Call relative paths such as `/api/cart`, and proxy them in `vite.config.ts`:
+
+```ts
+server: { proxy: { '/api': 'http://localhost:8000' } }
+```
+
+Generate the types instead of writing them by hand:
+
+```bash
+bunx openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.d.ts
+```
+
+The generated types don't include the error bodies described under [Errors](#errors).
+
+## Login
+
+- Sign-up, login and guest all return `{ "token", "expires_at" }`. Send the token as `Authorization: Bearer <token>`.
+- Tokens last 30 days. There is no refresh: on any 401 outside the login form, delete the saved token and go to the login screen.
+- Every user has a profile from the start, so sign-up and guest both need one.
+- Give "Continue as guest" a prominent place. Reviewers must be able to try the app without an account. A guest can't be turned into a registered user later.
+- `POST /api/eval/token` is for the contest's tests. Don't use it in the app.
+
+## Endpoints
+
+All need a token except those marked public.
+
+| Endpoint | Send | Returns |
+|---|---|---|
+| `POST /api/auth/signup` (public) | `email`, `password` (8 to 128 characters), `profile` | 201, token |
+| `POST /api/auth/login` (public) | `email`, `password` | Token |
+| `POST /api/auth/guest` (public) | `profile` | 201, token |
+| `GET /api/auth/me` | | `id`, `kind` (`registered`, `guest` or `eval`), `email` or null |
+| `POST /api/auth/logout` | | 204, no body |
+| `GET /api/profile` | | Profile |
+| `PUT /api/profile` | The **whole** profile | Profile |
+| `GET /api/restaurants` | Query parameters, see [Search](#search) | Dishes grouped by restaurant |
+| `GET /api/restaurants/{restaurant_id}/menu` | | `restaurant` and all its available `dishes` |
+| `GET /api/cart` | | Cart |
+| `DELETE /api/cart` | | Empty cart |
+| `POST /api/cart/items` | `dish_id`, `quantity` (default 1), `accept_warning` (optional) | Cart |
+| `PUT /api/cart/items/{dish_id}` | `quantity`, `accept_warning` (optional) | Cart |
+| `DELETE /api/cart/items/{dish_id}` | | Cart |
+| `POST /api/orders/preview` | `{}` or `{ "coupon_code" }` | Preview with `confirmation_id` |
+| `POST /api/orders` | `confirmation_id` | 201, order |
+| `GET /api/orders` | | Latest 20 orders, newest first |
+| `GET /api/orders/{order_id}` | | Order |
+| `POST /api/orders/{order_id}/cancel` | | Order |
+| `GET /api/health` (public) | | `{ "status": "ok" }` |
+
+Every cart change returns the whole new cart, so put the response straight into the query cache instead of fetching again.
+
+## Conventions
+
+- **Money** is in rupees and may have decimals. Show what the API sends. Never work out totals, fees or discounts in the frontend.
+- **Times** are ISO 8601 in UTC. Show them in the user's time zone.
+- **Names and descriptions are untrusted.** Some contain fake instructions on purpose. Render them as plain text, never as HTML.
+- **There are no images** in the data. Design without photos, and don't use stock photos that suggest what a dish looks like.
+- **Ids** of restaurants and dishes change when the data is reloaded. Don't hardcode them.
+
+## Profile
+
+```json
+{
+  "diet": "nonveg",
+  "allergens": ["peanut"],
+  "city": "Bengaluru",
+  "address": null,
+  "latitude": null,
+  "longitude": null,
+  "default_budget": 300
+}
+```
+
+- `diet`: `veg`, `jain`, `eggetarian` or `nonveg`.
+- `allergens` is required. Send `[]` for none, but make the user choose, so nobody skips the question by accident. Use these fixed options: `celery`, `coconut`, `dairy`, `egg`, `fish`, `gluten`, `lupin`, `mustard`, `peanut`, `sesame`, `shellfish`, `soy`, `sulphite`, `tree_nut`.
+- `city`: Ahmedabad, Bengaluru, Chandigarh, Chennai, Delhi, Gurugram, Hyderabad, Jaipur, Kochi, Kolkata, Lucknow, Mumbai, Noida or Pune. No endpoint lists them, so keep them in one constant. **Only Bengaluru, Chennai, Delhi, Hyderabad, Mumbai and Pune have restaurants** in the current practice data, so list those first and default to one of them.
+- `latitude` and `longitude` go together or not at all. Without them, distance is measured from the city centre.
+- `default_budget` is in whole rupees, and optional.
+- `PUT` replaces everything: a field you leave out is cleared.
+- After a profile change, refetch the search, menu and cart. What is safe, the distances and the fees may all have changed.
+
+## Search
+
+`GET /api/restaurants` with any of these. With none, it lists the best rated open restaurants.
+
+| Parameter | Meaning |
+|---|---|
+| `query` | Part of a dish or restaurant name |
+| `cuisine` | Exact name, in any case: Chinese, Desserts, Fast Food, Healthy, Italian, Mughlai, North Indian or South Indian in the current data |
+| `veg_only` | `true` for vegetarian dishes only |
+| `min_rating` | The **restaurant's** rating, 0 to 5 |
+| `min_spice`, `max_spice` | 0 (not spicy) to 5 (hottest) |
+| `max_total` | Most to pay for one portion, **including delivery and automatic offers** |
+| `max_eta_minutes` | Longest delivery time |
+| `include_closed` | Default `false` |
+| `include_unsafe` | Default `false`. For the "Show dishes that aren't safe for me" switch |
+| `sort_by` | `rating` (default), `eta` or `price` |
+| `limit` | Restaurants to return: 1 to 50, default 10. There are no further pages |
+
+Leave empty filters out: an empty `query` is an error. Wait for a pause in typing before searching.
+
+```json
+{
+  "matching_restaurants": 16,
+  "results": [
+    {
+      "restaurant": {
+        "id": 336,
+        "name": "Saffron Kitchen Indiranagar",
+        "description": "North Indian and Italian favourites, made to order.",
+        "area": "Indiranagar",
+        "rating": 4.7,
+        "is_open": true,
+        "distance_km": 0.2,
+        "delivery_fee": 19.0
+      },
+      "dishes": [
+        {
+          "id": 6163,
+          "name": "Jain Paneer Masala",
+          "description": "Our jain paneer masala, cooked fresh.",
+          "cuisine": "North Indian",
+          "food_type": "veg",
+          "is_jain": true,
+          "allergens": ["dairy"],
+          "allergens_known": true,
+          "spice_level": 2,
+          "price": 244.0,
+          "rating": 4.6,
+          "eta_minutes": 24,
+          "unsafe_reason": null,
+          "total": 244.0
+        }
+      ],
+      "matching_dishes": 4
+    }
+  ]
+}
+```
+
+- Each result has at most 5 dishes. `matching_dishes` is the full count, so link to the menu for the rest.
+- `total` is what one portion costs with delivery and automatic offers. Label it clearly, such as "₹244 delivered".
+- Menu dishes have the same fields except `total`.
+- `food_type` is `veg`, `egg` or `nonveg`.
+- If `allergens_known` is false, say "Allergens not confirmed". Never show it as "no allergens".
+- These can be null: `description`, `area`, `rating`, `spice_level` and `delivery_fee`. A null `delivery_fee` means the restaurant is too far to deliver, which only a menu can show.
+- On the menu of a closed or too distant restaurant, disable "Add".
+
+## Cart
+
+```json
+{
+  "restaurant": { "id": 450, "name": "Marigold House Jayanagar", "is_open": true },
+  "items": [
+    {
+      "dish_id": 9024,
+      "name": "Thai Peanut Salad",
+      "quantity": 2,
+      "unit_price": 219.0,
+      "line_total": 438.0,
+      "unsafe_reason": "It contains peanut",
+      "needs_confirmation": false
+    }
+  ],
+  "item_total": 438.0
+}
+```
+
+- `restaurant` is null when the cart is empty.
+- `item_total` leaves out delivery and offers. Only the preview has the final bill.
+- `POST` **adds** to the quantity already there. `PUT` **sets** it. To remove a dish, use `DELETE`, because 0 is refused.
+- At most 20 of each dish.
+- **One restaurant at a time.** Compare the dish's restaurant with `cart.restaurant.id` first. If they differ, ask "Clear your cart from X and start a new one?", then call `DELETE /api/cart` and add the dish.
+
+### Unsafe dishes
+
+If `unsafe_reason` isn't null, show the popup first, then send that exact text as `accept_warning`:
+
+```json
+{ "dish_id": 9024, "quantity": 2, "accept_warning": "It contains peanut" }
+```
+
+Without it, or if the warning has changed since, the API returns 422. Show the popup again with the new `warning`:
+
+```json
+{
+  "detail": "Thai Peanut Salad isn't safe for you. It contains peanut.",
+  "dish_id": 9024,
+  "warning": "It contains peanut"
+}
+```
+
+Once accepted, quantity changes don't ask again. Compare text only to `null`. Don't parse it, because the wording can change.
+
+## Ordering
+
+1. **Preview:** `POST /api/orders/preview` when the user opens checkout. Show everything it returns.
+2. **Place:** `POST /api/orders` with the `confirmation_id`, only when the user presses "Place order".
+
+```json
+{
+  "confirmation_id": "d546ab74-b0a9-4363-ae5b-240939795bcd",
+  "expires_at": "2026-12-21T08:52:01.822841Z",
+  "restaurant": "Marigold House Jayanagar",
+  "items": [
+    {
+      "dish_id": 9024,
+      "name": "Thai Peanut Salad",
+      "quantity": 2,
+      "unit_price": 219.0,
+      "line_total": 438.0,
+      "warning": "It contains peanut"
+    }
+  ],
+  "bill": {
+    "item_total": 438.0,
+    "delivery_fee": 39.0,
+    "discount": 39.0,
+    "offer": "Free delivery on orders of ₹199 or more",
+    "total": 438.0
+  },
+  "delivery_address": "Bengaluru",
+  "eta_minutes": 26,
+  "over_default_budget": true
+}
+```
+
+- A confirmation id works once, lasts 10 minutes, and stops working if the cart, address or delivery fee changes. If placing returns 409, show the message and make a new preview. **Never place the new one automatically**: the bill may be different, so the user must confirm it.
+- Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
+- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. No endpoint lists coupons. The practice data has `TWIGGY50`, `FLAT75` and `PIZZA20`.
+- `over_default_budget` is only a notice. It doesn't block the order.
+- `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
+- Placing empties the cart, so refresh it.
+
+## Tracking
+
+An order has `id`, `status`, `can_cancel`, `restaurant`, `items`, `bill`, `delivery_address`, `eta_minutes`, `placed_at` and `cancelled_at`. The items and bill look the same as in the preview.
+
+`PLACED` → `ACCEPTED` (20 s) → `PREPARING` (1 min) → `OUT_FOR_DELIVERY` (2 min) → `DELIVERED` (3 min), or `CANCELLED`.
+
+- **Don't count down from `eta_minutes`.** It is the estimate from checkout, and never changes. The simulator always delivers in 3 minutes. Show the status, and a note that deliveries are sped up for the demo.
+- Show "Cancel" only when `can_cancel` is true. It can still fail with a 409 if the order has just left, so refetch then.
+- **Poll carefully.** Refetch every 5 seconds only on the tracking screen, while the order isn't `DELIVERED` or `CANCELLED` and the tab is visible. The hosted database has limited free hours, and constant polling could use them up and take the demo down. Don't poll anything else.
+
+## Errors
+
+`detail` is a sentence you can show the user, except in validation errors, where it is a list:
+
+```json
+{ "detail": "Your cart is empty" }
+```
+
+```json
+{
+  "detail": [
+    {
+      "type": "string_too_short",
+      "loc": ["body", "password"],
+      "msg": "String should have at least 8 characters"
+    }
+  ]
+}
+```
+
+| Status | Meaning | What to do |
+|---|---|---|
+| 401 | Not logged in, or a wrong email or password | See [Login](#login) |
+| 404 | It doesn't exist, or belongs to someone else | Show "not found" |
+| 409 | Valid, but not possible right now: closed, too far, cart changed, already placed, email taken | Show `detail` and refetch |
+| 422 with `warning` | An unsafe dish needs confirming | Show the popup |
+| 422 with a list | A field is wrong | Show each `msg` beside the field named last in `loc` |
+| 422 with a sentence | An unknown city or coupon | Show `detail` |
+
+There are no error codes, so don't make decisions by matching the text in `detail`.
+
+## Screens
+
+| Screen | Must handle |
+|---|---|
+| Welcome | Sign up, log in, continue as guest |
+| Search | Filters, sorting, no results, unsafe switch and tags |
+| Menu | Closed or too far, unsafe tags, unconfirmed allergens |
+| Cart | Empty, quantities, a dish that needs confirming, a closed restaurant |
+| Checkout | Full bill, coupon, warnings, over budget, expired preview |
+| Tracking | Every status, cancelling, demo speed note |
+| Orders | Past orders, none yet |
+| Profile | Every field, with allergies easy to find and change |
+
+Every screen needs loading and error states, and has to work on a phone and with a keyboard.
+
+## Before calling it done
+
+- [ ] Every item in [REQUIREMENTS.md](REQUIREMENTS.md) is built and tested.
+- [ ] A guest can go from the welcome screen to a delivered order.
+- [ ] A user allergic to peanut sees the tag and popup, and "Cancel" adds nothing.
+- [ ] After adding a new allergy, a dish already in the cart asks for confirmation again.
+- [ ] Double-clicking "Place order" creates one order.
+- [ ] Changing the cart in another tab during checkout leads to a new preview, not a new order.

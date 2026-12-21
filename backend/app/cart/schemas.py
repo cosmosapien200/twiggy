@@ -1,20 +1,27 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.types import RowId
 
 MAX_QUANTITY = 20
 Quantity = Annotated[int, Field(ge=1, le=MAX_QUANTITY)]
 
+AcceptedWarning = Annotated[
+    Annotated[str, StringConstraints(max_length=500)] | None,
+    Field(description="For an unsafe dish: exactly the warning the user saw and accepted"),
+]
+
 
 class AddItemInput(BaseModel):
     dish_id: RowId
     quantity: Quantity = 1
+    accept_warning: AcceptedWarning = None
 
 
 class ChangeQuantityInput(BaseModel):
     quantity: Quantity
+    accept_warning: AcceptedWarning = None
 
 
 class CartItemOutput(BaseModel):
@@ -23,6 +30,8 @@ class CartItemOutput(BaseModel):
     quantity: int
     unit_price: float  # rupees
     line_total: float
+    unsafe_reason: str | None  # null means it is safe for this user
+    needs_confirmation: bool  # unsafe, and the user hasn't accepted the current warning
 
 
 class CartRestaurant(BaseModel):

@@ -24,4 +24,12 @@ class ConflictError(AppError):
 
 
 class UnsafeDishError(AppError):
-    """The dish breaks the user's diet or may contain one of their allergens."""
+    """The dish breaks the user's diet or may contain one of their allergens.
+
+    The web app shows the warning, and sends it back if the user accepts it.
+    """
+
+    def __init__(self, message: str, *, dish_id: int, warning: str) -> None:
+        super().__init__(message)
+        self.dish_id = dish_id
+        self.warning = warning

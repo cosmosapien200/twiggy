@@ -30,11 +30,14 @@ RECENT_ORDERS = 20
 
 
 async def preview_order(
-    session: AsyncSession, user_id: UUID, coupon_code: str | None
+    session: AsyncSession, user_id: UUID, coupon_code: str | None, *, allow_unsafe: bool = False
 ) -> PreviewOutput:
-    """Save exactly what the user is about to confirm, and return its confirmation id."""
+    """Save exactly what the user is about to confirm, and return its confirmation id.
+
+    Only the web app may set allow_unsafe, here and in place_order.
+    """
     now = clock.now()
-    cart = await lock_checked_cart(session, user_id)
+    cart = await lock_checked_cart(session, user_id, allow_unsafe=allow_unsafe)
     bill = await _make_bill(session, user_id, cart, coupon_code)
     preview = OrderPreview(
         user_id=user_id,
@@ -52,6 +55,7 @@ async def preview_order(
                 dish_name=cart.dish_names[line.dish_id],
                 unit_price_paise=line.unit_price_paise,
                 quantity=line.quantity,
+                warning=cart.warnings.get(line.dish_id),
             )
             for line in cart.lines
         ],
@@ -72,7 +76,9 @@ async def preview_order(
     )
 
 
-async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: UUID) -> OrderOutput:
+async def place_order(
+    session: AsyncSession, user_id: UUID, confirmation_id: UUID, *, allow_unsafe: bool = False
+) -> OrderOutput:
     """Turn a preview into an order. Every reason to refuse is checked here, in code."""
     now = clock.now()
     preview = await session.scalar(
@@ -89,7 +95,7 @@ async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: UUI
     await lock_cart(session, user_id)
     if await _is_used(session, confirmation_id):
         raise ConflictError("This order has already been placed")
-    cart = await lock_checked_cart(session, user_id)
+    cart = await lock_checked_cart(session, user_id, allow_unsafe=allow_unsafe)
     if cart.version != preview.cart_version:
         raise ConflictError("Your cart has changed. Preview the order again")
     # The order uses the preview's address and fee, so they must still be right.
@@ -229,6 +235,7 @@ def _lines(preview: OrderPreview) -> list[OrderLine]:
             quantity=item.quantity,
             unit_price=rupees(item.unit_price_paise),
             line_total=rupees(item.unit_price_paise * item.quantity),
+            warning=item.warning,
         )
         for item in preview.items
     ]

@@ -61,6 +61,7 @@ class OrderPreviewItem(Base):
     dish_name: Mapped[str]
     unit_price_paise: Mapped[int]
     quantity: Mapped[int]
+    warning: Mapped[str | None]  # the safety warning the user accepted, if the dish was unsafe
 
 
 class Order(Base):

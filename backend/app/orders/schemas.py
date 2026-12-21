@@ -23,6 +23,7 @@ class OrderLine(BaseModel):
     quantity: int
     unit_price: float  # rupees
     line_total: float
+    warning: str | None  # why it isn't safe for this user, which they accepted
 
 
 class BillOutput(BaseModel):
