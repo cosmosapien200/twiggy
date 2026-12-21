@@ -3,6 +3,7 @@
 Everything you need to build Twiggy's web app against the existing backend. Twiggy is a food delivery app: people search for dishes, fill a cart, confirm a bill and track the order.
 
 **Read these too:**
+- [README.md](README.md): how to run the web app, and where things are.
 - [REQUIREMENTS.md](REQUIREMENTS.md): required behaviour for unsafe food. Don't skip it.
 - [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md): decision 9 is the frontend stack, decision 12 is unsafe food.
 
@@ -314,9 +315,9 @@ Every screen needs loading and error states, and has to work on a phone and with
 
 ## Before calling it done
 
-- [ ] Every item in [REQUIREMENTS.md](REQUIREMENTS.md) is built and tested.
-- [ ] A guest can go from the welcome screen to a delivered order.
-- [ ] A user allergic to peanut sees the tag and popup, and "Cancel" adds nothing.
-- [ ] After adding a new allergy, a dish already in the cart asks for confirmation again.
-- [ ] Double-clicking "Place order" creates one order.
-- [ ] Changing the cart in another tab during checkout leads to a new preview, not a new order.
+- [x] Every item in [REQUIREMENTS.md](REQUIREMENTS.md) is built and tested.
+- [x] A guest can go from the welcome screen to a delivered order.
+- [x] A user allergic to peanut sees the tag and popup, and "Cancel" adds nothing.
+- [x] After adding a new allergy, a dish already in the cart asks for confirmation again.
+- [x] Double-clicking "Place order" creates one order.
+- [x] Changing the cart in another tab during checkout leads to a new preview, not a new order.

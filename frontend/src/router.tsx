@@ -1,0 +1,47 @@
+import { createBrowserRouter, Link, Navigate } from 'react-router'
+import { EmptyState } from './components/states'
+import { Button } from './components/ui/button'
+import { GuestPage, LoginPage, SignupPage } from './pages/welcome'
+import { CartPage } from './pages/cart'
+import { CheckoutPage } from './pages/checkout'
+import { MenuPage } from './pages/menu'
+import { OrderPage } from './pages/order'
+import { OrdersPage } from './pages/orders'
+import { ProfilePage } from './pages/profile'
+import { SearchPage } from './pages/search'
+import { Shell } from './shell'
+
+function Message({ title, text }: { title: string; text: string }) {
+  return (
+    <main className="mx-auto max-w-2xl p-6">
+      <EmptyState title={title} action={<Button asChild><Link to="/" reloadDocument>Find food</Link></Button>}>
+        {text}
+      </EmptyState>
+    </main>
+  )
+}
+
+export const router = createBrowserRouter([
+  {
+    errorElement: <Message title="This page broke" text="Your cart and orders are safe. Go back to search to carry on." />,
+    children: [
+      { path: 'welcome', element: <GuestPage /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'signup', element: <SignupPage /> },
+      {
+        element: <Shell />,
+        children: [
+          { index: true, element: <SearchPage /> },
+          { path: 'restaurants', element: <Navigate to="/" replace /> },
+          { path: 'restaurants/:id', element: <MenuPage /> },
+          { path: 'cart', element: <CartPage /> },
+          { path: 'checkout', element: <CheckoutPage /> },
+          { path: 'orders', element: <OrdersPage /> },
+          { path: 'orders/:id', element: <OrderPage /> },
+          { path: 'profile', element: <ProfilePage /> },
+        ],
+      },
+      { path: '*', element: <Message title="There's no page here" text="The link may be old or mistyped." /> },
+    ],
+  },
+])
