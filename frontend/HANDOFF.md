@@ -14,7 +14,7 @@ Everything you need to build Twiggy's web app against the existing backend. Twig
 
 Build now: sign-up, login, guest access, profile, search, menu, cart, order preview, order tracking and order history.
 
-Not available yet: the Genie chat agent and the MCP server. Leave room for a chat panel, but don't build one or fake its replies. If something needs a backend change, say so instead of working around it.
+Not available yet: the Genie chat agent. Leave room for a chat panel, but don't build one or fake its replies. If something needs a backend change, say so instead of working around it.
 
 ## Stack
 
@@ -115,7 +115,8 @@ Every cart change returns the whole new cart, so put the response straight into 
 | `query` | Part of a dish or restaurant name |
 | `dish` | Part of a **dish** name. Unlike `query`, it ignores restaurant names, so "biryani" doesn't find a dessert shop called Biryani Express |
 | `cuisine` | Exact name, in any case: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian or Street Food in the current data |
-| `veg_only` | `true` for vegetarian dishes only |
+| `veg_only`, `jain_only` | `true` for vegetarian or Jain dishes only |
+| `avoid_allergens` | More allergens to avoid in this search. Repeat it for each one. The profile's always apply |
 | `min_rating` | The **restaurant's** rating, 0 to 5 |
 | `min_spice`, `max_spice` | 0 (not spicy) to 5 (hottest) |
 | `max_total` | Most to pay for one portion, **including delivery and automatic offers** |
@@ -130,6 +131,8 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 ```json
 {
   "matching_restaurants": 16,
+  "hidden_unsafe": 3,
+  "hidden_reasons": ["It contains peanut"],
   "results": [
     {
       "restaurant": {
@@ -258,7 +261,8 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   },
   "delivery_address": "Bengaluru",
   "eta_minutes": 26,
-  "over_default_budget": true
+  "over_default_budget": true,
+  "is_large": false
 }
 ```
 
@@ -266,6 +270,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
 - Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. No endpoint lists coupons. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
 - `over_default_budget` is only a notice. It doesn't block the order.
+- `is_large` means the total is above ₹2,000. AI agents must then ask the user twice. Pressing "Place order" here is enough.
 - `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
 - Placing empties the cart, so refresh it.
 

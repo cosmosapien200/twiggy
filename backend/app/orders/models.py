@@ -39,6 +39,8 @@ class OrderPreview(Base):
     eta_minutes: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime]
+    # When an agent was told to ask the user again, because the order is large.
+    asked_again_at: Mapped[datetime | None]
 
     items: Mapped[list["OrderPreviewItem"]] = relationship(
         cascade="all, delete-orphan", order_by="OrderPreviewItem.dish_id"

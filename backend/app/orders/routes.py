@@ -18,7 +18,10 @@ async def preview_order(data: PreviewInput, user: CurrentUser, session: Session)
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def place_order(data: PlaceOrderInput, user: CurrentUser, session: Session) -> OrderOutput:
-    return await service.place_order(session, user.id, data.confirmation_id, allow_unsafe=True)
+    # Here the user pressed "Place order" themselves, so large orders need no second question.
+    return await service.place_order(
+        session, user.id, data.confirmation_id, allow_unsafe=True, allow_large=True
+    )
 
 
 @router.get("")

@@ -17,6 +17,7 @@ class DishFilter:
     dish: str | None = None  # in the dish name only
     cuisine: str | None = None
     veg_only: bool = False
+    jain_only: bool = False
     min_rating: float | None = None  # the restaurant's rating
     min_spice: int | None = None
     max_spice: int | None = None
@@ -45,6 +46,8 @@ async def find_dishes(session: AsyncSession, city: str, wanted: DishFilter) -> l
         )
     if wanted.veg_only:
         query = query.where(Dish.food_type == FoodType.VEG)
+    if wanted.jain_only:
+        query = query.where(Dish.is_jain)
     if wanted.min_rating is not None:
         query = query.where(Restaurant.rating >= wanted.min_rating)
     if wanted.min_spice is not None:

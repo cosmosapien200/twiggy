@@ -1,6 +1,10 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.routing import Route
 
 import app.models  # noqa: F401  (registers every table, so foreign keys resolve)
 from app.auth.dependencies import get_current_user
@@ -11,10 +15,12 @@ from app.core.errors import (
     AppError,
     ConflictError,
     InvalidInputError,
+    LargeOrderError,
     NotAuthenticatedError,
     NotFoundError,
     UnsafeDishError,
 )
+from app.mcp.http import McpEndpoint
 from app.orders.routes import router as orders_router
 from app.profile.routes import router as profile_router
 from app.search.routes import router as search_router
@@ -25,9 +31,19 @@ STATUS_CODES: dict[type[AppError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     UnsafeDishError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ConflictError: status.HTTP_409_CONFLICT,
+    LargeOrderError: status.HTTP_409_CONFLICT,
 }
 
-api = FastAPI(title="Twiggy API")
+mcp_endpoint = McpEndpoint()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with mcp_endpoint.run():
+        yield
+
+
+api = FastAPI(title="Twiggy API", lifespan=lifespan)
 
 # Anyone can call these.
 public = APIRouter(prefix="/api")
@@ -67,3 +83,5 @@ async def handle_invalid_request(request: Request, error: RequestValidationError
 
 api.include_router(public)
 api.include_router(private)
+# One exact route. Mounting it, as the SDK suggests, would also catch every unknown address.
+api.router.routes.append(Route("/mcp", endpoint=mcp_endpoint))

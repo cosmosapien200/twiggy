@@ -21,6 +21,7 @@ backend/
     search/        # finding dishes, menus, ETA
     cart/
     orders/        # preview, confirmation, placing, status simulator
+    mcp/           # the tools AI agents use, served at /mcp
   seed/            # the dataset importer and stand-in data
   migrations/
   tests/           # same folders as app/
@@ -44,7 +45,7 @@ Services raise the errors in `core/errors.py`, and `main.py` turns them into HTT
 ## Login
 
 - Tokens are random and last 30 days. The database stores only their SHA-256 hashes.
-- `auth.service.authenticate` turns a token into a user. The MCP server will use it too.
+- `auth.service.authenticate` turns a token into a user. The MCP server uses it too.
 - `main.py` has a `public` and a `private` router. Everything on `private` needs a valid token.
 - Every user gets a profile when they are created, so diet and allergens are always known.
 - Unknown allergen labels are rejected, because ignoring one could be dangerous. Vague ones such as "nuts" cover everything they could mean.
@@ -70,6 +71,7 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 - **Money** is stored in paise as whole numbers, in columns ending in `_paise`.
 - **Allergens** can only be labels from `Allergen` in `safety/types.py`, so "peanut" and "peanuts" can't both exist. If a dish's `allergens_known` is false, its list may be incomplete, which is unsafe for anyone with allergies.
 - **Order status** isn't a column. It is worked out from the stage times saved when the order is placed.
+- **Second question:** `order_previews.asked_again_at` records that an agent was told to ask the user again about a large order.
 - **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry, that the cart hasn't changed (using `cart_version`), and that the address and fee still match.
 
 ### Normalisation
@@ -131,6 +133,36 @@ A dish is unsafe if it doesn't fit the user's diet, contains one of their allerg
 - **Web app:** adding an unsafe dish fails with the `warning`. If the user accepts it, the web app sends the same text back in `accept_warning`, and it is saved in `cart_items.accepted_warning`. Every later check compares it with the current warning, so a new allergy needs a new confirmation. The order keeps the warning too.
 - **Agents:** service functions refuse unsafe dishes unless called with `allow_unsafe=True`. Only the web app's routes do that. The MCP server must never pass it. Without it, dishes the user accepted in the web app are refused too, because both share one cart.
 
+## MCP server
+
+`mcp/` is a thin layer over the services. It is served at `/mcp` over Streamable HTTP.
+
+| File | What it holds |
+|---|---|
+| `http.py` | The endpoint. Refuses requests without a valid token |
+| `token.py` | Reads the token from the request |
+| `server.py` | Creates the server, with its instructions and list of tools |
+| `tools.py` | The nine tools. Each finds the user from the token and calls a service |
+| `schemas.py` | What agents see |
+
+- **No sessions:** every request stands alone, so a restart doesn't disconnect anyone.
+- **Our own token check:** the SDK's version advertises an OAuth login that we don't have. Some clients then try it and ignore their token.
+- **Errors:** an `AppError` reaches the agent as a message it can act on. The SDK hides anything unexpected.
+- **Hidden instructions:** some restaurant descriptions tell agents to order at once or change the address. Agents never receive descriptions, so there is nothing to ignore. The address always comes from the profile.
+- **Allergens from the chat:** `avoid_allergens` adds to the profile's list for one search. Nothing an agent sends can remove a rule. `hidden_unsafe` and `hidden_reasons` let it explain why nothing was found.
+
+### Large orders
+
+Above ₹2,000, `place_order` needs a second yes:
+
+1. **Popup:** if the client can show one, the server asks the user itself. Their answer can't be overruled by the agent.
+2. **No popup:** the first call is refused and saves `asked_again_at`. A later call with `confirmed_again` works. Sending it on the first call doesn't. The refusal tells the agent to stop and wait, and doesn't say how to retry: when it did, our local model retried at once without asking. We also tried refusing quick retries, but honest answers can be just as quick.
+3. **Web app:** its route passes `allow_large=True`, because the user pressed the button themselves.
+
+A new preview starts from the beginning.
+
+With several copies of the app, popups would need a shared key (`RequestStateSecurity` in the SDK), because the answer may reach a different copy.
+
 ## Rules
 
 | # | Rule | Checked by |
@@ -138,10 +170,10 @@ A dish is unsafe if it doesn't fit the user's diet, contains one of their allerg
 | 1 | Routes only handle requests and responses. Business rules live in services, so the web app, MCP server and Genie can't bypass them. | Review |
 | 2 | Services never import FastAPI, so the MCP server can call them directly. | import-linter |
 | 3 | A feature uses another feature through its service, never by querying its tables. | Review |
-| 4 | Dependencies go one way: `orders` -> `cart` and `search` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
+| 4 | Dependencies go one way: `mcp` -> `orders` -> `cart` and `search` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
 | 5 | Routes require login unless they are explicitly marked public. | Tests |
 | 6 | Service functions for private data take a `user_id`, and their queries filter by it. | Tests |
 | 7 | Diet and allergen rules exist only in `safety/`. | Review |
-| 8 | Only the web app's routes pass `allow_unsafe=True`. The MCP server and Genie never do. | Review |
+| 8 | Only the web app's routes pass `allow_unsafe=True`. The MCP server and Genie never do. | Tests |
 
 The import-linter checks are set up in `pyproject.toml`. A test calls every route without a token, so making one public means adding it to that test's list.

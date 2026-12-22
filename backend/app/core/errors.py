@@ -23,6 +23,10 @@ class ConflictError(AppError):
     """The request is valid, but not right now: a closed restaurant or a used confirmation id."""
 
 
+class LargeOrderError(AppError):
+    """The order is large, and the user must agree to its total a second time."""
+
+
 class UnsafeDishError(AppError):
     """The dish breaks the user's diet or may contain one of their allergens.
 
