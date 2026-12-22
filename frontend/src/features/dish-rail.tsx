@@ -38,16 +38,16 @@ export function DishRail({ selected }: { selected?: string | null }) {
 
   const move = (direction: number) =>
     row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.8, behavior: 'smooth' })
-  const arrow = 'absolute top-7 z-10 hidden size-11 place-items-center rounded-full border border-input bg-card shadow-md outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/60 md:grid'
+  const arrow = 'absolute top-10 z-10 hidden size-11 place-items-center rounded-full border border-input bg-card shadow-md outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/60 md:grid'
   return (
     <section aria-labelledby="craving">
       <h2 id="craving" className="text-2xl font-wide sm:text-3xl">What are you craving?</h2>
       <div className="relative mt-3">
         {!ends.left && <button type="button" aria-label="Earlier dishes" className={cn(arrow, '-left-4')} onClick={() => move(-1)}><ChevronLeft aria-hidden /></button>}
         {!ends.right && <button type="button" aria-label="More dishes" className={cn(arrow, '-right-4')} onClick={() => move(1)}><ChevronRight aria-hidden /></button>}
-        <ul ref={row} className="relative -mx-4 scroll-row gap-2 px-4 py-1 sm:-mx-6 sm:gap-4 sm:px-6 md:mx-0 md:px-1">
+        <ul ref={row} className="relative -mx-4 scroll-row gap-2 px-4 py-2 sm:-mx-6 sm:gap-4 sm:px-6 md:mx-0 md:px-1">
           {isPending
-            ? Array.from({ length: 8 }, (_, i) => <li key={i} className="shrink-0"><Skeleton className="size-20 rounded-full sm:size-24" /></li>)
+            ? Array.from({ length: 8 }, (_, i) => <li key={i} className="shrink-0"><Skeleton className="size-22 rounded-full sm:size-30" /></li>)
             : types!.map(({ name, restaurants }) => {
               const current = selected?.toLowerCase() === name.toLowerCase()
               return (
@@ -55,12 +55,12 @@ export function DishRail({ selected }: { selected?: string | null }) {
                   <Link
                     to={`/search?${new URLSearchParams({ dish: name })}`}
                     aria-current={current ? 'true' : undefined}
-                    className="group block w-20 rounded-lg text-center sm:w-24"
+                    className="group block w-22 rounded-lg text-center sm:w-30"
                   >
                     <DishArt
                       name={name}
                       className={cn(
-                        'size-20 rounded-full border-4 transition-transform group-hover:scale-105 sm:size-24',
+                        'size-22 rounded-full border-4 shadow-md shadow-ember/15 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-108 sm:size-30',
                         current ? 'border-ember' : 'border-card',
                       )}
                     />

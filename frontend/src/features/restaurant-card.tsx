@@ -6,16 +6,22 @@ import { FoodMark, UnsafeTag } from '@/components/food'
 import { rupees } from '@/lib/format'
 import { Rating } from './dish-row'
 
+/** A different dish for each restaurant, so that neighbours on the home page don't all look alike. */
+const signature = ({ restaurant, dishes }: SearchResult) =>
+  dishes[Number(restaurant.id.replace(/\D/g, '')) % dishes.length]
+
 /** One restaurant in a list. With `showDish`, it also names the dish that matched the search. */
-export function RestaurantCard({
-  result: { restaurant, dishes, matching_dishes, from_price, from_minutes }, dishType, showDish,
-}: { result: SearchResult; dishType?: string | null; showDish?: boolean }) {
+export function RestaurantCard({ result, dishType, showDish }: { result: SearchResult; dishType?: string | null; showDish?: boolean }) {
+  const { restaurant, dishes, matching_dishes, from_price, from_minutes } = result
   const { pathname, search } = useLocation() // so the menu can link back to this same list
   const best = dishes[0]
   return (
-    <li className="relative flex min-w-0 gap-4 rounded-xl border bg-card p-3 transition-shadow has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/60 hover:shadow-lg hover:shadow-ember/10">
-      <DishArt name={best.name} className="size-28 shrink-0 rounded-lg sm:size-32" />
-      <div className="flex min-w-0 flex-1 flex-col">
+    <li className="group relative flex min-w-0 gap-4 rounded-xl bg-card p-3 shadow-sm ring-1 ring-border transition duration-300 has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/60 hover:-translate-y-1 hover:shadow-xl hover:shadow-ember/15 sm:flex-col sm:gap-0 sm:p-0">
+      <div className="relative size-28 shrink-0 overflow-hidden rounded-lg sm:aspect-[16/9] sm:size-auto sm:rounded-b-none sm:rounded-t-xl">
+        <DishArt name={(showDish ? best : signature(result)).name} className="size-full transition-transform duration-500 group-hover:scale-105" />
+        <span className="absolute bottom-3 left-3 hidden rounded-full bg-card px-3 py-1 font-bold shadow-md sm:block">{from_minutes} min</span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col sm:p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-xl leading-tight font-wide">
             <Link
@@ -34,7 +40,7 @@ export function RestaurantCard({
           {restaurant.cuisine}
           {restaurant.price_band !== null && <PriceLevel level={restaurant.price_band} />}
         </p>
-        <p className="mt-1 font-semibold">{from_minutes} min · {restaurant.distance_km} km away</p>
+        <p className="mt-1 font-semibold"><span className="sm:sr-only">{from_minutes} min · </span>{restaurant.distance_km} km away</p>
         {!restaurant.is_open && <p className="mt-1 w-fit rounded-sm bg-foreground px-1.5 text-sm font-bold text-background">Closed now</p>}
         <div className="mt-auto pt-1.5">
           {showDish ? (

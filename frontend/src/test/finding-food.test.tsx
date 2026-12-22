@@ -85,3 +85,40 @@ test('ordering again from a restaurant that is now too far away changes nothing'
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(sent('DELETE /cart')).toEqual([])
 })
+
+test("a menu's banner leaves out dishes that don't suit the person", async () => {
+  const [salad] = menu.dishes
+  openApp('/restaurants/R007', {
+    'GET /restaurants/R007/menu': () => ({
+      body: { ...menu, dishes: [
+        { ...salad, id: 'D1', name: 'Butter Chicken', unsafe_reason: "It isn't vegetarian" },
+        { ...salad, id: 'D2', name: 'Gulab Jamun', unsafe_reason: null },
+      ] },
+    }),
+  })
+  const banner = (await screen.findByRole('heading', { name: 'Lotus House' })).closest('header')!
+  const pictures = [...banner.querySelectorAll('img')].map((image) => image.getAttribute('src'))
+  expect(pictures).toEqual([expect.stringContaining('gulab-jamun')])
+})
+
+test('every dish photo is credited', async () => {
+  const photos = Object.keys(import.meta.glob('@/assets/dishes/*.webp')).map((path) => path.split('/').at(-1)!.replace('.webp', ''))
+  const { default: credits } = await import('@/assets/dishes/credits.json')
+  expect(credits.map(({ dish }) => dish.toLowerCase().replaceAll(' ', '-')).sort()).toEqual(photos.sort())
+  expect(credits.every(({ author, page, licence }) => author && page && licence)).toBe(true)
+})
+
+test('a menu lists dishes that suit the person before better rated ones that do not', async () => {
+  const [salad] = menu.dishes
+  const version = (id: string, name: string, rating: number, unsafe_reason: string | null) => ({ ...salad, id, name, rating, unsafe_reason })
+  openApp('/restaurants/R007', {
+    'GET /restaurants/R007/menu': () => ({
+      body: { ...menu, dishes: [
+        version('D1', 'Egg Biryani', 4.9, "It doesn't fit a veg diet"), version('D2', 'Egg Biryani (Large)', 4.8, "It doesn't fit a veg diet"),
+        version('D3', 'Paneer Biryani', 3.5, null), version('D4', 'Paneer Biryani (Large)', 3.4, null),
+      ] },
+    }),
+  })
+  const headings = await screen.findAllByRole('heading', { name: /Biryani\d options$/ })
+  expect(headings.map((heading) => heading.textContent)).toEqual(['Paneer Biryani2 options', 'Egg Biryani2 options'])
+})

@@ -12,10 +12,14 @@ const PHOTOS = Object.entries(
 )
   .map(([path, url]) => [slug(path.split('/').at(-1)!.replace(/\.\w+$/, '')), url] as const)
   .sort(([a], [b]) => b.length - a.length) // the most exact name wins
+// Kinds of dish that would otherwise borrow a photo with egg or meat in it, even for a vegetarian.
+const KINDS: Record<string, string> = {
+  biryani: 'veg-dum-biryani', 'fried-rice': 'schezwan-fried-rice', paneer: 'paneer-butter-masala',
+}
 const photoOf = (name: string) => {
-  const wanted = slug(name)
-  // The second case lets the "Paneer" picture use "paneer-butter-masala.webp".
-  return (PHOTOS.find(([word]) => wanted.includes(word)) ?? PHOTOS.find(([word]) => word.includes(wanted)))?.[1]
+  const wanted = KINDS[slug(name)] ?? slug(name)
+  // The second case lets the "Dosa" picture use "masala-dosa.webp", the plainest name that fits.
+  return (PHOTOS.find(([word]) => wanted.includes(word)) ?? PHOTOS.findLast(([word]) => word.includes(wanted)))?.[1]
 }
 
 type Kind =
