@@ -56,6 +56,10 @@ export function Shell() {
       </header>
       <main id="content" tabIndex={-1} className="pb-40 outline-none md:pb-16">
         <Outlet />
+        <footer className="mx-auto mt-14 max-w-[80rem] px-4 text-sm text-muted-foreground sm:px-6">
+          Photos show the kind of dish, not the restaurant's own.{' '}
+          <Link to="/credits" className="font-semibold underline underline-offset-4">Photo credits</Link>
+        </footer>
       </main>
       <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
         <CartBar />

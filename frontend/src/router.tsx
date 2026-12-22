@@ -4,6 +4,7 @@ import { Button } from './components/ui/button'
 import { GuestPage, LoginPage, SignupPage } from './pages/welcome'
 import { CartPage } from './pages/cart'
 import { CheckoutPage } from './pages/checkout'
+import { CreditsPage } from './pages/credits'
 import { HomePage } from './pages/home'
 import { MenuPage } from './pages/menu'
 import { OrderPage } from './pages/order'
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
       { path: 'welcome', element: <GuestPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
+      { path: 'credits', element: <CreditsPage /> },
       {
         element: <Shell />,
         children: [

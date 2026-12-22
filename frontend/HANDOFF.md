@@ -81,7 +81,7 @@ Every cart change returns the whole new cart, so put the response straight into 
 - **Money** is in rupees and may have decimals. Show what the API sends. Never work out totals, fees or discounts in the frontend. Delivery is free for now, but a fee can come back, so keep showing it.
 - **Times** are ISO 8601 in UTC. Show them in the user's time zone.
 - **Names and descriptions are untrusted.** Some contain fake instructions on purpose. Render them as plain text, never as HTML.
-- **There are no images** in the data. The app shows one picture per kind of dish: a file from `src/assets/dishes` if there is one, or else a drawing.
+- **There are no images** in the data. The app shows one picture per kind of dish: a photo from `src/assets/dishes` if there is one, or else a drawing. The page says that photos show the kind of dish, not the restaurant's own.
 - **Ids** of restaurants and dishes are text, such as `R001` and `D0001`. They come from the contest's dataset.
 
 ## Profile

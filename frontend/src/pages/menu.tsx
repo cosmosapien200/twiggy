@@ -20,7 +20,9 @@ function groupDishes(dishes: Dish[]): [string, Dish[]][] {
     groups.set(name, [...(groups.get(name) ?? []), dish])
   }
   const best = (group: Dish[]) => Math.max(...group.map((dish) => dish.rating ?? 0))
-  const sorted = [...groups].sort(([, a], [, b]) => best(b) - best(a))
+  const unsuitable = (group: Dish[]) => Number(group.every((dish) => dish.unsafe_reason !== null))
+  // What suits this person comes first, so that nobody who came for biryani lands on one they avoid.
+  const sorted = [...groups].sort(([, a], [, b]) => unsuitable(a) - unsuitable(b) || best(b) - best(a))
   for (const [, group] of sorted) group.sort((a, b) => a.price - b.price)
   // A heading over a single dish would only repeat its name.
   const single = sorted.filter(([, group]) => group.length === 1).flatMap(([, group]) => group)
@@ -65,6 +67,9 @@ export function MenuPage() {
 
   const { restaurant, dishes } = data
   const unsafe = dishes.filter((dish) => dish.unsafe_reason !== null).length
+  // Never greet a vegetarian with a photo of chicken.
+  const suitable = dishes.filter((dish) => dish.unsafe_reason === null)
+  const kinds = [...new Set((suitable.length ? suitable : dishes).map((dish) => dish.name.replace(/\s*\(.*/, '')))].slice(0, 3)
   const mixed = new Set(dishes.map((dish) => dish.food_type)).size > 1
   return (
     <div className="mx-auto max-w-[80rem] px-4 py-5 sm:px-6">
@@ -72,16 +77,21 @@ export function MenuPage() {
       <Link to={state?.from ?? '/'} className="inline-flex items-center gap-1.5 font-semibold hover:underline">
         <ArrowLeft className="size-4" aria-hidden /> {state?.from?.startsWith('/search') ? 'Back to results' : 'All restaurants'}
       </Link>
-      <header className="relative mt-3 overflow-hidden rounded-xl bg-primary p-5 text-primary-foreground sm:p-7">
-        {dishes.slice(0, 1).map((dish) => (
-          <DishArt key={dish.id} name={groups[0]?.[1][0].name ?? dish.name} className="absolute -top-6 -right-14 hidden size-64 rounded-full border-8 border-card sm:block" />
-        ))}
-        <div className="relative sm:pr-56">
+      <header className="relative isolate mt-3 grid overflow-hidden rounded-xl bg-primary text-primary-foreground md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="self-center p-5 sm:p-8">
           <PageTitle className="sm:text-5xl">{restaurant.name}</PageTitle>
           <p className="mt-1.5 max-w-prose text-lg">{restaurant.description ?? restaurant.cuisine}</p>
           <div className="mt-3 font-semibold">
             <RestaurantFacts restaurant={restaurant}>{restaurant.area && <li>{restaurant.area}</li>}</RestaurantFacts>
           </div>
+        </div>
+        {/* A taste of the menu, cut on a slant. */}
+        <div aria-hidden className="-order-1 -mx-6 flex h-36 gap-1.5 md:order-none md:h-64">
+          {kinds.map((name) => (
+            <div key={name} className="min-w-0 flex-1 -skew-x-8 overflow-hidden">
+              <DishArt name={name} className="h-full scale-125 skew-x-8" />
+            </div>
+          ))}
         </div>
       </header>
       <div className="mt-5 grid gap-x-8 xl:grid-cols-[minmax(0,1fr)_21rem]">
@@ -114,8 +124,10 @@ export function MenuPage() {
               </div>
               {groups.length > 1 && (
                 <nav aria-label="Dishes on this menu" className="mt-3 -mx-4 scroll-row gap-2 px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
-                  {groups.map(([name]) => (
-                    <Link key={name} to={{ search: params.toString(), hash: anchor(name) }} state={state} replace className="shrink-0 rounded-full bg-turmeric-soft px-3.5 py-1.5 font-semibold hover:bg-turmeric">{name}</Link>
+                  {groups.map(([name, group]) => (
+                    <Link key={name} to={{ search: params.toString(), hash: anchor(name) }} state={state} replace className="flex shrink-0 items-center gap-2 rounded-full bg-turmeric-soft py-1 pr-4 pl-1 font-semibold hover:bg-turmeric">
+                      <DishArt name={group[0].name} className="size-9 rounded-full" /> {name}
+                    </Link>
                   ))}
                 </nav>
               )}
