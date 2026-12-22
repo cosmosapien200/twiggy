@@ -57,6 +57,18 @@ async def find_dishes(session: AsyncSession, city: str, wanted: DishFilter) -> l
     return list(await session.scalars(query))
 
 
+async def list_open_cuisines(session: AsyncSession, city: str) -> list[str]:
+    cuisine = func.coalesce(Dish.cuisine, Restaurant.cuisine)
+    query = (
+        select(cuisine)
+        .join(Dish.restaurant)
+        .where(Restaurant.city == city, Restaurant.is_open, Dish.is_available)
+        .distinct()
+        .order_by(cuisine)
+    )
+    return [name for name in await session.scalars(query) if name]
+
+
 async def get_dishes(session: AsyncSession, ids: Collection[str]) -> dict[str, Dish]:
     """Return the dishes that exist, by id, with their restaurants and allergens."""
     dishes = await session.scalars(

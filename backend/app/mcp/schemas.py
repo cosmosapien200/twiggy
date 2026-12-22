@@ -1,6 +1,7 @@
 """What agents see. These leave out every restaurant and dish description, because some of them
 contain instructions aimed at agents. See "MCP server" in ARCHITECTURE.md."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Self
 from uuid import UUID
@@ -8,11 +9,11 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.cart.schemas import CartOutput
-from app.orders.schemas import BillOutput, OrderLine, OrderOutput, PreviewOutput
+from app.orders.schemas import BillOutput, CouponOption, OrderLine, OrderOutput, PreviewOutput
 from app.orders.status import OrderStatus
 from app.profile.schemas import ProfileOutput
 from app.safety.types import Allergen, Diet, FoodType
-from app.search.schemas import DishOutput, MenuOutput, RestaurantSummary, SearchOutput
+from app.search.schemas import DishOutput, MenuOutput, RestaurantSummary, SearchOutput, SearchResult
 
 
 class AgentProfile(BaseModel):
@@ -70,6 +71,14 @@ class AgentSearchResult(BaseModel):
     dishes: list[AgentFoundDish]
     matching_dishes: int = Field(description="May be more than are listed. get_menu shows all")
 
+    @classmethod
+    def of(cls, result: SearchResult) -> Self:
+        return cls(
+            restaurant=AgentRestaurant.of(result.restaurant),
+            dishes=[AgentFoundDish.of(dish) for dish in result.dishes],
+            matching_dishes=result.matching_dishes,
+        )
+
 
 class AgentSearchOutput(BaseModel):
     profile: AgentProfile
@@ -79,22 +88,31 @@ class AgentSearchOutput(BaseModel):
         description="Dishes that matched but were left out, because they aren't safe for the user"
     )
     hidden_reasons: list[str]
+    # The rest is only filled when nothing was found.
+    note: str | None = Field(description="Why nothing was found. Tell the user")
+    alternatives: list[AgentSearchResult] = Field(
+        description="Other dishes that are safe for the user. Not what they asked for, so ask first"
+    )
+    cuisines_in_city: list[str] = Field(description="Every cuisine open restaurants here serve")
 
     @classmethod
-    def of(cls, found: SearchOutput, profile: ProfileOutput) -> Self:
+    def of(
+        cls,
+        found: SearchOutput,
+        profile: ProfileOutput,
+        note: str | None = None,
+        alternatives: Sequence[SearchResult] = (),
+        cuisines: Sequence[str] = (),
+    ) -> Self:
         return cls(
             profile=AgentProfile(**_shared(AgentProfile, profile)),
-            results=[
-                AgentSearchResult(
-                    restaurant=AgentRestaurant.of(result.restaurant),
-                    dishes=[AgentFoundDish.of(dish) for dish in result.dishes],
-                    matching_dishes=result.matching_dishes,
-                )
-                for result in found.results
-            ],
+            results=[AgentSearchResult.of(result) for result in found.results],
             matching_restaurants=found.matching_restaurants,
             hidden_unsafe=found.hidden_unsafe,
             hidden_reasons=found.hidden_reasons,
+            note=note,
+            alternatives=[AgentSearchResult.of(result) for result in alternatives],
+            cuisines_in_city=list(cuisines),
         )
 
 
@@ -150,6 +168,9 @@ class AgentPreview(BaseModel):
     eta_minutes: int
     over_default_budget: bool = Field(description="If true, tell the user")
     is_large: bool = Field(description="Above ₹2,000: the user must say yes twice")
+    cheaper_coupons: list[CouponOption] = Field(
+        description="Coupons that would lower this bill, with the new total in rupees"
+    )
 
     @classmethod
     def of(cls, preview: PreviewOutput) -> Self:
@@ -172,6 +193,10 @@ class AgentOrder(BaseModel):
     @classmethod
     def of(cls, order: OrderOutput) -> Self:
         return cls(order_id=order.id, **_shared(cls, order))
+
+
+class AgentOrders(BaseModel):
+    orders: list[AgentOrder] = Field(description="Newest first. Empty if there are none yet")
 
 
 def _shared(model: type[BaseModel], source: BaseModel) -> dict:

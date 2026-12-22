@@ -36,6 +36,12 @@ class BillOutput(BaseModel):
     total: float
 
 
+class CouponOption(BaseModel):
+    code: str
+    title: str
+    total: float  # rupees, the whole bill if this coupon is used
+
+
 class PreviewOutput(BaseModel):
     confirmation_id: UUID
     expires_at: datetime
@@ -46,6 +52,7 @@ class PreviewOutput(BaseModel):
     eta_minutes: int
     over_default_budget: bool
     is_large: bool  # above ₹2,000, so an agent must ask the user a second time
+    cheaper_coupons: list[CouponOption]  # only those that lower this bill, cheapest first
 
 
 class OrderOutput(BaseModel):

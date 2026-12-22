@@ -64,7 +64,7 @@ export const previewOf = (id: string, total: number, minutes = 10): Preview => (
   restaurant: 'Lotus House',
   items: [{ dish_id: 'D0001', name: 'Peanut Salad', quantity: 1, unit_price: 100, line_total: 100, warning: 'It contains peanut' }],
   bill: { item_total: 100, delivery_fee: 19, discount: 0, offer: null, total },
-  delivery_address: 'Bengaluru', eta_minutes: 20, over_default_budget: false, is_large: false,
+  delivery_address: 'Bengaluru', eta_minutes: 20, over_default_budget: false, is_large: false, cheaper_coupons: [],
 })
 
 export const resultOf = (): SearchResult => ({

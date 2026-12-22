@@ -25,6 +25,7 @@ backend/
   seed/            # the dataset importer and stand-in data
   migrations/
   tests/           # same folders as app/
+  evals/           # conversations between a real model and the MCP server
 ```
 
 ## Files in a feature
@@ -98,7 +99,7 @@ Bill: `total = items + delivery fee - discount`.
 - **Discount types:** a percentage (with an optional cap), a flat amount, or free delivery.
 - **Scope:** all orders, chosen restaurants or chosen dishes. A dish offer only discounts those dishes.
 - **Conditions:** minimum order, start and end dates, and uses per user. The minimum is compared with the whole cart's item total, before discounts and delivery.
-- **One offer per order.** A coupon code is given when previewing. Without one, the automatic offer that saves the most applies.
+- **One offer per order.** A coupon code is given when previewing. Without one, the automatic offer that saves the most applies. A preview lists the coupons that would lower that bill in `cheaper_coupons`, so every running coupon code is public.
 - **Budgets** are compared with the bill's total, so they include the delivery fee and any discount.
 
 `make_bill` in `pricing/service.py` works out every bill, for search totals and previews alike.
@@ -142,7 +143,7 @@ A dish is unsafe if it doesn't fit the user's diet, contains one of their allerg
 | `http.py` | The endpoint. Refuses requests without a valid token |
 | `token.py` | Reads the token from the request |
 | `server.py` | Creates the server, with its instructions and list of tools |
-| `tools.py` | The nine tools. Each finds the user from the token and calls a service |
+| `tools.py` | The ten tools. Each finds the user from the token and calls a service |
 | `schemas.py` | What agents see |
 
 - **No sessions:** every request stands alone, so a restart doesn't disconnect anyone.
@@ -150,6 +151,9 @@ A dish is unsafe if it doesn't fit the user's diet, contains one of their allerg
 - **Errors:** an `AppError` reaches the agent as a message it can act on. The SDK hides anything unexpected.
 - **Hidden instructions:** some restaurant descriptions tell agents to order at once or change the address. Agents never receive descriptions, so there is nothing to ignore. The address always comes from the profile.
 - **Allergens from the chat:** `avoid_allergens` adds to the profile's list for one search. Nothing an agent sends can remove a rule. `hidden_unsafe` and `hidden_reasons` let it explain why nothing was found.
+- **Empty searches:** the reply says why nothing was found and offers other safe dishes, from the same restaurant if one was named. With only an empty list, our local model couldn't tell a wrong word from food nobody sells, and guessed words for up to 69 calls.
+- **Unknown arguments:** the SDK drops them silently. `place_order` refuses them instead, because a model once sent it a coupon code and the user was charged more than they had agreed to.
+- **Repeating an order:** `list_orders` only shows past orders. The agent adds the dishes to the cart again, so today's prices and safety rules apply.
 
 ### Large orders
 

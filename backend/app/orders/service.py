@@ -13,7 +13,7 @@ from app.core import clock
 from app.core.errors import ConflictError, LargeOrderError, NotFoundError
 from app.core.money import rupees, show_rupees
 from app.orders.models import Order, OrderPreview, OrderPreviewItem
-from app.orders.schemas import BillOutput, OrderLine, OrderOutput, PreviewOutput
+from app.orders.schemas import BillOutput, CouponOption, OrderLine, OrderOutput, PreviewOutput
 from app.orders.status import CANCELLABLE, plan_stages, status_at
 from app.pricing.models import Offer
 from app.pricing.service import (
@@ -22,6 +22,7 @@ from app.pricing.service import (
     find_coupon,
     get_offer_titles,
     load_automatic_offers,
+    load_coupons,
     make_bill,
     why_not_applicable,
 )
@@ -76,6 +77,7 @@ async def preview_order(
         eta_minutes=preview.eta_minutes,
         over_default_budget=budget is not None and bill.total_paise > budget,
         is_large=bill.total_paise > LARGE_ORDER_PAISE,
+        cheaper_coupons=await _find_cheaper_coupons(session, user_id, cart, bill),
     )
 
 
@@ -184,6 +186,23 @@ async def _make_bill(
         await _require_applicable(session, user_id, cart, rule)
         rules = [rule]
     return make_bill(cart.lines, cart.restaurant.id, cart.fee_paise, rules)
+
+
+async def _find_cheaper_coupons(
+    session: AsyncSession, user_id: UUID, cart: CheckedCart, bill: Bill
+) -> list[CouponOption]:
+    cheaper = []
+    for rule in await load_coupons(session, clock.now()):
+        with_coupon = make_bill(cart.lines, cart.restaurant.id, cart.fee_paise, [rule])
+        if with_coupon.total_paise < bill.total_paise and not await _is_used_up(
+            session, user_id, rule.offer
+        ):
+            cheaper.append((with_coupon.total_paise, rule.offer))
+    cheaper.sort(key=lambda option: (option[0], option[1].code))
+    return [
+        CouponOption(code=offer.code, title=offer.title, total=rupees(total))
+        for total, offer in cheaper
+    ]
 
 
 async def _require_applicable(

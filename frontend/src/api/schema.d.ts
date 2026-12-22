@@ -419,6 +419,15 @@ export interface components {
              */
             accept_warning?: string | null;
         };
+        /** CouponOption */
+        CouponOption: {
+            /** Code */
+            code: string;
+            /** Title */
+            title: string;
+            /** Total */
+            total: number;
+        };
         /**
          * Diet
          * @description What a user eats. Values match the eval token contract.
@@ -632,6 +641,8 @@ export interface components {
             over_default_budget: boolean;
             /** Is Large */
             is_large: boolean;
+            /** Cheaper Coupons */
+            cheaper_coupons: components["schemas"]["CouponOption"][];
         };
         /** ProfileInput */
         ProfileInput: {

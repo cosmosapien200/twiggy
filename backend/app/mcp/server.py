@@ -1,4 +1,5 @@
 from mcp.server import MCPServer
+from mcp.server.mcpserver.tools import Tool
 from mcp.types import ToolAnnotations
 
 from app.mcp import tools
@@ -24,15 +25,29 @@ _REPEATABLE = ToolAnnotations(
 _FINAL = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 
 
+def _strict_place_order() -> Tool:
+    """place_order, but refusing arguments it doesn't have.
+
+    The SDK drops those silently. A model once sent it a coupon code, so the user agreed to one
+    price and was charged another.
+    """
+    tool = Tool.from_function(tools.place_order, annotations=_FINAL)
+    arguments = tool.fn_metadata.arg_model
+    arguments.model_config["extra"] = "forbid"
+    arguments.model_rebuild(force=True)
+    tool.parameters["additionalProperties"] = False
+    return tool
+
+
 def create_mcp() -> MCPServer:
-    mcp = MCPServer("Twiggy", instructions=INSTRUCTIONS)
+    mcp = MCPServer("Twiggy", instructions=INSTRUCTIONS, tools=[_strict_place_order()])
     mcp.add_tool(tools.search_restaurants, annotations=_READ)
     mcp.add_tool(tools.get_menu, annotations=_READ)
     mcp.add_tool(tools.add_to_cart, annotations=_CHANGE)
     mcp.add_tool(tools.update_cart_item, annotations=_REPEATABLE)
     mcp.add_tool(tools.view_cart, annotations=_READ)
     mcp.add_tool(tools.preview_order, annotations=_CHANGE)
-    mcp.add_tool(tools.place_order, annotations=_FINAL)
     mcp.add_tool(tools.track_order, annotations=_READ)
+    mcp.add_tool(tools.list_orders, annotations=_READ)
     mcp.add_tool(tools.cancel_order, annotations=_FINAL)
     return mcp

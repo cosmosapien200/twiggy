@@ -262,13 +262,16 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   "delivery_address": "Bengaluru",
   "eta_minutes": 26,
   "over_default_budget": true,
-  "is_large": false
+  "is_large": false,
+  "cheaper_coupons": [
+    { "code": "TWIGGY50", "title": "50% off up to ₹100 on orders of ₹149 or more", "total": 338.0 }
+  ]
 }
 ```
 
 - A confirmation id works once, lasts 10 minutes, and stops working if the cart, address or delivery fee changes. If placing returns 409, show the message and make a new preview. **Never place the new one automatically**: the bill may be different, so the user must confirm it.
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
-- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. No endpoint lists coupons. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
+- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. `cheaper_coupons` lists those that would lower this bill, cheapest first, with the new total. No endpoint lists every coupon. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
 - `over_default_budget` is only a notice. It doesn't block the order.
 - `is_large` means the total is above ₹2,000. AI agents must then ask the user twice. Pressing "Place order" here is enough.
 - `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
