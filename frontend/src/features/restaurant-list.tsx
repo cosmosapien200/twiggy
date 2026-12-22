@@ -30,9 +30,9 @@ export function RestaurantList({ filters, title, page = false }: { filters: Filt
       <div className="mt-3"><FilterBar filters={filters} budget={profile?.default_budget} /></div>
       <div className={cn('mt-5 transition-opacity', isPlaceholderData && 'opacity-50')} aria-busy={isPlaceholderData || isPending}>
         {isPending ? (
-          <div role="status" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div role="status" className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             <span className="sr-only">Finding restaurants</span>
-            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36 rounded-xl sm:h-40" />)}
+            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36 rounded-xl sm:h-80" />)}
           </div>
         ) : error ? (
           <ErrorState
@@ -44,7 +44,7 @@ export function RestaurantList({ filters, title, page = false }: { filters: Filt
           <NoResults filters={filters} profile={profile} />
         ) : (
           <>
-            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {data.results.map((result) => (
                 <RestaurantCard key={result.restaurant.id} result={result} dishType={dishType} showDish={page} />
               ))}

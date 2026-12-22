@@ -45,6 +45,8 @@ When deployed, the host must send `/api` to the backend, and every other unknown
 
 Put images in `src/assets/dishes/`, named after the dish: `masala-dosa.webp` is used for every Masala Dosa, whatever its size. A shorter name such as `dosa.webp` covers every dosa without its own picture. Dishes with no image get a drawing, so images can be added a few at a time. Square images with the food in the centre work best, because the home page crops them to a circle.
 
+The photos so far come from Wikimedia Commons and Openverse, under licences that allow this use but mostly require credit. **When you add or replace a photo, update `credits.json` in the same folder.** The `/credits` page shows it, and a test checks that every photo has an entry. Only use photos you took, or ones whose licence allows it.
+
 ## Rules
 
 - Change the cart only through `useCartActions`. It is the one place that shows the popup and sends `accept_warning`.

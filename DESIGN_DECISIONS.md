@@ -201,11 +201,11 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 ### 19. Look of the web app
 **Date:** 2026-12-22
 
-**Decision:** A mango and orange theme with Twiggy the wooden puppy, Baloo 2 for headings and Anek Latin for text. Every kind of dish has a picture: our own image if there is one, or a drawing. Text on orange is brown, not white. Red is only for unsafe food and errors, except inside the artwork and logo.
+**Decision:** A mango and orange theme with Twiggy the wooden puppy, Baloo 2 for headings and Anek Latin for text. Every kind of dish has a picture: a photo if there is one, or a drawing. Photos are free to use under open licences, and credited at `/credits`. Text on orange is brown, not white. Red is only for unsafe food and errors, except inside the artwork and logo.
 
 **Why:** It matches the project's artwork, and pictures make a menu quicker to scan. White text on this orange is too hard to read.
 
-**Trade-offs:** A picture shows the kind of dish, not that restaurant's version of it. There is only a light theme.
+**Trade-offs:** A photo shows the kind of dish, not that restaurant's version of it, so the footer says so. There is only a light theme.
 
 ### 20. When Genie may place an order
 **Date:** 2026-12-22. Decision 23 covers other agents.
