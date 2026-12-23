@@ -365,7 +365,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Why:** The project owner chose it. The same image runs on any host, so moving later means copying four settings.
 
-**Trade-offs:** The image is built and pushed by hand, so merging to `main` doesn't update the live site.
+**Trade-offs:** Northflank doesn't notice new images, so each one needs a redeploy by hand.
 
 ### 36. The website runs on Vercel
 **Date:** 2026-12-24
@@ -375,6 +375,15 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Why:** The website is only static files, so it needs no server or image of its own. Forwarding keeps everything on one address for the browser, so the backend needs no CORS setup.
 
 **Trade-offs:** Every API call takes one more step. Vercel ends forwarded requests after 120 seconds, so order tracking may pause for a few seconds while it reconnects.
+
+### 37. Images are only built from `prod`
+**Date:** 2026-12-24
+
+**Decision:** GitHub Actions tests the backend and pushes its image whenever the `prod` branch changes. Nobody pushes images by hand.
+
+**Why:** Every image then matches a commit that passed its tests, and one push updates the website and the image together.
+
+**Trade-offs:** A new image takes a few minutes longer than building it by hand. GitHub holds a Docker Hub token that can write to the owner's repositories.
 
 ## Suggested alternatives
 

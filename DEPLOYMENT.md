@@ -87,44 +87,17 @@ Only on the project owner's computer and in Northflank. Git and the Docker image
 | `backend/.env` | `twiggy_owner` | Local work, with `PROD=false`, and migrations |
 | `backend/.env.northflank` | `backend` | Pasting into Northflank |
 
-## Deploy the backend
+## Deploy a new version
 
-Run these from `backend/`.
+Everything goes live from the **`prod`** branch. Pushing or merging to `main` or any other branch deploys nothing.
 
-1. Run the tests:
-
-   ```bash
-   uv run pytest
-   ```
-
-2. If there is a new migration, apply it to Neon before deploying. The code that is already live must still work with the changed tables.
+1. Merge the work into `main`, with its tests passing.
+2. If there is a new migration, apply it to Neon first, from `backend/`. The code that is already live must still work with the changed tables.
 
    ```bash
    PROD=true uv run alembic upgrade head
    ```
 
-3. Build and push the image:
-
-   ```bash
-   docker build --platform linux/amd64 --build-arg GIT_COMMIT="$(git rev-parse HEAD)" -t lokesh824/twiggy-backend:latest .
-   docker push lokesh824/twiggy-backend:latest
-   ```
-
-4. Redeploy the service in Northflank, so that it pulls the new image.
-5. Check it:
-
-   ```bash
-   curl https://BACKEND_ADDRESS/api/health
-   ```
-
-   This only shows that the server is up. The backend's root page shows the commit it runs. Log in and search too, to check the database.
-
-## Deploy the website
-
-Vercel deploys the website whenever the **`prod`** branch on GitHub changes. Pushing or merging to `main` or any other branch deploys nothing.
-
-1. Merge the work into `main`, with its tests passing.
-2. If the API changed, deploy the backend first.
 3. Move `prod` up to `main`:
 
    ```bash
@@ -132,9 +105,22 @@ Vercel deploys the website whenever the **`prod`** branch on GitHub changes. Pus
    git push origin origin/main:prod
    ```
 
-Never commit straight to `prod`, or step 3 will be refused. To undo a bad deploy, use "Instant Rollback" in Vercel.
+   This starts two things on their own:
+   - **Vercel** deploys the website.
+   - **GitHub Actions** tests the backend, builds its image and pushes it to Docker Hub, as `latest` and as the commit's short hash. If a check fails, nothing is pushed. See [`backend-image.yml`](.github/workflows/backend-image.yml).
 
-`prod` doesn't deploy the backend, which has its own steps above.
+4. When the workflow is done, redeploy the service in Northflank. It doesn't notice new images by itself.
+5. Open the backend's root page. It shows the commit it runs.
+
+**Rules**
+
+- **Never push an image to Docker Hub by hand.** Images only come from `prod`, so each one matches a commit that passed its tests.
+- **Never commit straight to `prod`,** or step 3 will be refused.
+- **If the API changed,** the website may be live a few minutes before the backend. Keep the old website and the new API working together, and the other way round.
+
+**To undo a bad version,** use "Instant Rollback" in Vercel. In Northflank, change the image's tag from `latest` to the hash of an earlier commit.
+
+The workflow needs one secret in the GitHub repo: `DOCKERHUB_TOKEN`, a Docker Hub access token that can read and write.
 
 ## Set up a new database
 
