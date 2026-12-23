@@ -139,10 +139,10 @@ It returns `{"token": "..."}`. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`
 
 ## Docker image
 
-The image holds the API and its migrations. It has no settings, passwords or dataset in it. From `backend/`:
+The image holds the API and its migrations. The root page shows the commit it was built from. It has no settings, passwords or dataset in it. From `backend/`:
 
 ```bash
-docker build -t twiggy-backend .
+docker build --build-arg GIT_COMMIT="$(git rev-parse HEAD)" -t twiggy-backend .
 docker run --rm --network host --env-file .env twiggy-backend   # http://localhost:8000
 ```
 

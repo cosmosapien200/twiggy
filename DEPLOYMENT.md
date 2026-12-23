@@ -106,7 +106,7 @@ Run these from `backend/`.
 3. Build and push the image:
 
    ```bash
-   docker build --platform linux/amd64 -t lokesh824/twiggy-backend:latest .
+   docker build --platform linux/amd64 --build-arg GIT_COMMIT="$(git rev-parse HEAD)" -t lokesh824/twiggy-backend:latest .
    docker push lokesh824/twiggy-backend:latest
    ```
 
@@ -117,7 +117,7 @@ Run these from `backend/`.
    curl https://BACKEND_ADDRESS/api/health
    ```
 
-   This only shows that the server is up. Log in and search too, to check the database.
+   This only shows that the server is up. The backend's root page shows the commit it runs. Log in and search too, to check the database.
 
 ## Deploy the website
 

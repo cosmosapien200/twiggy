@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 
     # On: Neon and Sarvam. Off: DATABASE_URL and GENIE_MODEL_*, which are local.
     prod: bool = False
+    git_commit: str = "local"  # the Docker image sets it, for the root page
     prod_database_url: str | None = None
     sarvam_api_key: SecretStr | None = None
 

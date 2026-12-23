@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from html import escape
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, Request, status
@@ -12,6 +13,7 @@ from app.auth.dependencies import get_current_user
 from app.auth.routes import public_router as public_auth_router
 from app.auth.routes import router as auth_router
 from app.cart.routes import router as cart_router
+from app.core.config import settings
 from app.core.errors import (
     AppError,
     ConflictError,
@@ -46,10 +48,16 @@ ROOT_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Twiggy backend</title>
 <body style="font: 1.25rem system-ui; text-align: center; padding: 10vh 1rem">
-<p>Twiggy backend running here.....</p>
+<p>Twiggy backend dancing here.......</p>
 <img src="/team.webp" width="470" height="360" style="max-width: 100%; height: auto"
      alt="Frontend, Backend and Genie walk off, and Genie eats a plate of tokens">
-<p><strong>Smelly Cat..Smelllly Cat..whaaat aare they feding youuuu!!</strong></p>
+<p><span style="display: inline-flex; align-items: center; gap: .6rem; padding: .6rem 1.2rem;
+  border-radius: 999px; background: #3b1a12; color: #ffc52e;
+  font: 600 1.1rem ui-monospace, monospace; letter-spacing: .12em">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2.5" aria-hidden="true"><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/>
+  <circle cx="18" cy="8" r="3"/><path d="M6 8v8M18 11c0 4-6 3-10 5"/></svg>
+<span title="The commit this was built from">COMMIT</span></span></p>
 </body>
 </html>
 """
@@ -88,7 +96,7 @@ async def health() -> dict[str, str]:
 
 @api.get("/", include_in_schema=False)
 async def root() -> HTMLResponse:
-    return HTMLResponse(ROOT_PAGE)
+    return HTMLResponse(ROOT_PAGE.replace("COMMIT", escape(settings.git_commit[:7])))
 
 
 @api.get("/team.webp", include_in_schema=False)

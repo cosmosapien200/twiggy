@@ -1,10 +1,16 @@
-async def test_root_shows_the_easter_egg_without_a_login(client):
+from app.core.config import settings
+
+
+async def test_root_shows_the_running_commit_without_a_login(client, monkeypatch):
+    monkeypatch.setattr(settings, "git_commit", "0123456789abcdef")
+
     page = await client.get("/")
 
     assert page.status_code == 200
     assert page.headers["content-type"].startswith("text/html")
-    assert "Twiggy backend running here" in page.text
-    assert "<strong>Smelly Cat" in page.text
+    assert "Twiggy backend dancing here" in page.text
+    assert ">0123456<" in page.text
+    assert "COMMIT" not in page.text
     assert 'src="/team.webp"' in page.text
 
 
