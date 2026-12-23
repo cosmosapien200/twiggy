@@ -42,9 +42,9 @@ export function CartPage() {
       <title>Your carts · Twiggy</title>
       <PageTitle>{several ? 'Your carts' : 'Your cart'}</PageTitle>
       {several && <p className="mt-1 text-lg">{carts.length} restaurants. Each one is a separate order.</p>}
-      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
-        <nav aria-label="Your carts" className={cn(!several && 'max-lg:hidden')}>
-          <ul className="-mx-4 scroll-row gap-3 px-4 py-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:overflow-visible lg:p-0">
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 roomy:grid-cols-[19rem_minmax(0,1fr)]">
+        <nav aria-label="Your carts" className={cn(!several && 'hidden roomy:block')}>
+          <ul className="-mx-4 scroll-row gap-3 px-4 py-1 sm:-mx-6 sm:px-6 roomy:mx-0 roomy:flex-col roomy:overflow-visible roomy:p-0">
             {carts.map((cart) => <CartTab key={cart.restaurant.id} cart={cart} open={cart === open} />)}
           </ul>
         </nav>
@@ -62,7 +62,7 @@ function CartTab({ cart, open }: { cart: Cart; open: boolean }) {
     if (open) tab.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
   }, [open])
   return (
-    <li ref={tab} className="w-72 shrink-0 lg:w-auto">
+    <li ref={tab} className="w-72 shrink-0 roomy:w-auto">
       <Link
         to={`/cart/${restaurant.id}`} replace preventScrollReset aria-current={open ? 'true' : undefined}
         className={cn(

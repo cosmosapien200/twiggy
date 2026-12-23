@@ -1,0 +1,221 @@
+import { cn } from 'cn'
+import { ShieldCheck, Star } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { messageOf, request, serverNow } from '@/api/client'
+import { queryClient, chatQuery, refreshCarts, saveProfile, useProfile } from '@/api/queries'
+import type { Chat, ItemOf, Profile } from '@/api/types'
+import tied from '@/assets/genie-tied.webp'
+import { DishArt } from '@/components/dish-art'
+import { FoodMark } from '@/components/food'
+import { RunProgress } from '@/components/twig'
+import { Button } from '@/components/ui/button'
+import { useOrder } from '@/features/watch-order'
+import { DIETS } from '@/lib/constants'
+import { allergenList, rupees } from '@/lib/format'
+import { STAGES, STATUS } from '@/lib/order-status'
+import { useGenie } from './genie-context'
+
+function Card({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return <section aria-label={label} className={cn('rounded-xl border bg-card p-4', className)}>{children}</section>
+}
+
+/** Opens a menu beside the chat, or instead of it on a phone. */
+function RestaurantLink({ id, name }: { id: string; name: string }) {
+  const { leave } = useGenie()
+  return <Link to={`/restaurants/${id}`} onClick={leave} className="font-semibold underline underline-offset-4">{name}</Link>
+}
+
+export function OptionsCard({ item, canAnswer }: { item: ItemOf<'options'>; canAnswer: boolean }) {
+  const { send } = useGenie()
+  return (
+    <ul aria-label="Dishes to choose from" className="space-y-2.5">
+      {item.options.map(({ dish, restaurant }) => (
+        <li key={dish.dish_id} className="flex gap-3 rounded-xl border bg-card p-2.5">
+          <DishArt name={dish.name} className="size-24 shrink-0 self-start rounded-lg" />
+          <div className="min-w-0 flex-1">
+            <p className="flex items-start gap-1.5 leading-snug font-bold">
+              <FoodMark type={dish.food_type} className="mt-0.5" /> {dish.name}
+            </p>
+            <p className="truncate"><RestaurantLink id={restaurant.restaurant_id} name={restaurant.name} /></p>
+            <p className="text-sm text-muted-foreground">
+              {dish.rating !== null && <><Star className="mb-0.5 inline size-3.5 fill-current" aria-hidden /><span className="sr-only">Rated </span> {dish.rating} · </>}
+              {dish.eta_minutes} min · {dish.allergens.length ? `Contains ${allergenList(dish.allergens)}` : 'No allergens listed'}
+            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <p className="font-bold tabular-nums">
+                {rupees(dish.price)}
+                {restaurant.delivery_fee !== null && restaurant.delivery_fee > 0 && <span className="text-sm font-normal"> + {rupees(restaurant.delivery_fee)} delivery</span>}
+              </p>
+              {canAnswer && (
+                <Button className="h-9 rounded-full px-4 font-bold" aria-label={`Choose ${dish.name} from ${restaurant.name}`} onClick={() => send(`${dish.name} from ${restaurant.name}`)}>
+                  Choose
+                </Button>
+              )}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function QuestionCard({ item, canAnswer }: { item: ItemOf<'question'>; canAnswer: boolean }) {
+  const { send } = useGenie()
+  return (
+    <div>
+      <p>{item.question}</p>
+      {canAnswer && (
+        <ul className="mt-2.5 flex flex-wrap gap-2">
+          {item.answers.map((answer) => (
+            <li key={answer}>
+              <Button variant="outline" className="h-10 rounded-full border-input bg-card px-4 text-base" onClick={() => send(answer)}>{answer}</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function useExpired(expiresAt: string) {
+  const [expired, setExpired] = useState(() => Date.parse(expiresAt) <= serverNow())
+  useEffect(() => {
+    const timer = setTimeout(() => setExpired(true), Math.max(0, Date.parse(expiresAt) - serverNow()))
+    return () => clearTimeout(timer)
+  }, [expiresAt])
+  return expired
+}
+
+export function BillCard({ chat, item }: { chat: Chat; item: ItemOf<'bill'> }) {
+  const { replying, placeOrder, send } = useGenie()
+  const [placing, setPlacing] = useState(false)
+  const { bill, button_only } = item
+  const expired = useExpired(bill.expires_at)
+  // A later bill or order from the same restaurant replaces this one.
+  const all = chat.messages.flatMap((message) => message.items)
+  const place = all.findIndex((other) => other.type === 'bill' && other.bill.confirmation_id === bill.confirmation_id)
+  const replaced = all.slice(place + 1).some((later) =>
+    (later.type === 'bill' && later.bill.restaurant_id === bill.restaurant_id) ||
+    (later.type === 'order' && later.restaurant === bill.restaurant))
+  if (replaced) {
+    return <p className="text-muted-foreground">Bill from {bill.restaurant}: {rupees(bill.bill.total)}</p>
+  }
+  return (
+    <Card label={`Bill from ${bill.restaurant}`} className="bg-turmeric-soft">
+      <p className="text-lg"><RestaurantLink id={bill.restaurant_id} name={bill.restaurant} /></p>
+      <ul className="mt-2 space-y-1">
+        {bill.items.map((line) => (
+          <li key={line.dish_id} className="flex justify-between gap-3">
+            <span>{line.quantity} × {line.name}</span>
+            <span className="tabular-nums">{rupees(line.line_total)}</span>
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-2 space-y-1 border-t border-foreground/25 pt-2">
+        <div className="flex justify-between gap-3"><dt>Delivery fee</dt><dd>{bill.bill.delivery_fee === 0 ? 'Free' : rupees(bill.bill.delivery_fee)}</dd></div>
+        {bill.bill.discount > 0 && <div className="flex justify-between gap-3 text-leaf"><dt>{bill.bill.offer ?? 'Discount'}</dt><dd>−{rupees(bill.bill.discount)}</dd></div>}
+        <div className="flex items-baseline justify-between gap-3"><dt className="font-bold">To pay</dt><dd className="text-2xl font-wide">{rupees(bill.bill.total)}</dd></div>
+      </dl>
+      <p className="mt-2 text-[0.95rem]">To <strong>{bill.delivery_address}</strong>, in about {bill.eta_minutes} minutes</p>
+      {bill.over_default_budget && <p className="mt-1 font-semibold">This is over your usual budget.</p>}
+      {expired ? (
+        <>
+          <p className="mt-3 font-semibold">This bill has expired.</p>
+          <Button size="lg" className="mt-2 h-11 w-full text-base font-bold" disabled={replying} onClick={() => send(`Show me a new bill from ${bill.restaurant}`)}>Get a new bill</Button>
+        </>
+      ) : (
+        <>
+          {button_only && (
+            <div className="mt-3 flex items-center gap-3 rounded-lg bg-card p-2 pr-3">
+              <img src={tied} alt="" width={400} height={381} className="h-20 w-auto" />
+              <p className="text-[0.95rem]">Above ₹2,000, my hands are tied. Only you can place this order.</p>
+            </div>
+          )}
+          <Button
+            size="lg" className="mt-3 h-12 w-full text-base font-bold" disabled={placing || replying}
+            onClick={() => { setPlacing(true); void placeOrder(bill.confirmation_id).finally(() => setPlacing(false)) }}
+          >
+            {placing ? 'Placing order…' : `Place order · ${rupees(bill.bill.total)}`}
+          </Button>
+        </>
+      )}
+    </Card>
+  )
+}
+
+export function RuleCard({ chat, item }: { chat: Chat; item: ItemOf<'rule'> }) {
+  const { data: profile } = useProfile()
+  const [busy, setBusy] = useState(false)
+  const diet = item.diet && DIETS[item.diet].label
+  const what = [item.allergens.length > 0 && `no ${allergenList(item.allergens)}`, diet].filter(Boolean).join(', ')
+  if (!profile) return null
+  const saved = item.allergens.every((label) => profile.allergens.includes(label)) && (!item.diet || profile.diet === item.diet)
+  const applies = item.allergens.some((label) => chat.rules.allergens.includes(label)) || (item.diet !== null && chat.rules.diet === item.diet)
+
+  async function run(change: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await change()
+    } catch (error) {
+      toast.error(messageOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const save = () => run(async () => {
+    const { allergens, ...rest } = profile
+    saveProfile(await request<Profile>('PUT', '/profile', {
+      body: { ...rest, allergens: [...new Set([...allergens, ...item.allergens])], diet: item.diet ?? rest.diet },
+    }))
+    void refreshCarts().catch(() => {}) // a dish in a cart may not be safe any more
+  })
+  const remove = () => run(async () => {
+    const params = new URLSearchParams(item.allergens.map((label) => ['allergens', label]))
+    if (item.diet) params.set('diet', item.diet)
+    const rules = await request<Chat['rules']>('DELETE', `/genie/chats/${chat.id}/rules?${params}`)
+    queryClient.setQueryData(chatQuery.queryKey, (now) => now && { ...now, rules })
+  })
+  return (
+    <Card label={`Rule for this chat: ${what}`} className="flex gap-3">
+      <ShieldCheck className="mt-0.5 size-5 shrink-0 text-leaf" aria-hidden />
+      <div role="status">
+        <p><strong className="inline-block first-letter:uppercase">{what}</strong> {saved ? 'is saved in your profile.' : applies ? 'for the rest of this chat.' : 'was removed.'}</p>
+        {!saved && applies && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <Button variant="outline" className="border-input" disabled={busy} onClick={() => void save()}>Save to profile</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => void remove()}>Remove</Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+export function OrderCard({ chat, item }: { chat: Chat; item: ItemOf<'order'> }) {
+  // An order can come up several times, but only its last mention needs to be live.
+  const mentions = chat.messages.flatMap((message) => message.items).filter((other) => other.type === 'order' && other.order_id === item.order_id)
+  if (mentions.at(-1) !== item) return <p className="text-muted-foreground">Order from {item.restaurant}: {rupees(item.total)}</p>
+  return <Tracking item={item} />
+}
+
+function Tracking({ item }: { item: ItemOf<'order'> }) {
+  const { data: order } = useOrder(item.order_id)
+  const { leave } = useGenie()
+  const status = order && STATUS[order.status]
+  return (
+    <Card label={`Order from ${item.restaurant}`} className="bg-turmeric">
+      <div role="status">
+        <p className="text-xl font-wide">{status?.title ?? 'Order placed'}</p>
+        <p className="mt-1">{item.restaurant} · {rupees(item.total)}</p>
+      </div>
+      {order && order.status !== 'CANCELLED' && (
+        <div className="-mx-2 mt-1"><RunProgress stages={STAGES.map((stage) => STATUS[stage].short)} reached={STAGES.indexOf(order.status)} /></div>
+      )}
+      <Link to={`/orders/${item.order_id}`} onClick={leave} className="mt-3 inline-block font-bold underline underline-offset-4">
+        {order?.can_cancel ? 'See or cancel this order' : 'See this order'}
+      </Link>
+    </Card>
+  )
+}

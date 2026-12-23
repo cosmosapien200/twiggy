@@ -7,7 +7,7 @@ import type { Cart, Dish, Menu, Preview, SearchResult } from '@/api/types'
 import { startSession } from '@/lib/session'
 import { router } from '@/router'
 
-type Reply = { status?: number; body?: unknown } | 'offline'
+type Reply = { status?: number; body?: unknown } | { events: unknown[]; hang?: boolean } | 'offline'
 type Handler = (body: Record<string, unknown> | null) => Reply
 export interface Call { route: string; body: Record<string, unknown> | null }
 
@@ -23,6 +23,7 @@ export function openApp(path: string, routes: Record<string, Handler>) {
     queries.push(url)
     const reply = (routes[route] ?? defaults[route])?.(body) ?? { status: 404, body: { detail: route } }
     if (reply === 'offline') throw new TypeError('Failed to fetch')
+    if ('events' in reply) return streamOf(reply.events, reply.hang ? init.signal : null)
     return new Response(JSON.stringify(reply.body ?? null), { status: reply.status ?? 200 })
   })
   startSession(crypto.randomUUID())
@@ -31,6 +32,18 @@ export function openApp(path: string, routes: Record<string, Handler>) {
   render(<QueryClientProvider client={queryClient}><RouterProvider router={memory} /></QueryClientProvider>)
   const sent = (route: string) => calls.filter((call) => call.route === route).map(({ body }) => body)
   return { sent, queries, router: memory }
+}
+
+/** Like the server's stream, cut into odd pieces as a network would. With a signal, it stays open. */
+function streamOf(events: unknown[], openUntil?: AbortSignal | null) {
+  const bytes = new TextEncoder().encode(`: ping\n\n${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')}`)
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (let at = 0; at < bytes.length; at += 7) controller.enqueue(bytes.slice(at, at + 7))
+      if (openUntil) openUntil.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
+      else controller.close()
+    },
+  }))
 }
 
 export const cartOf = (restaurantId: string, name: string, item: Partial<Cart['items'][0]> = {}): Cart => ({

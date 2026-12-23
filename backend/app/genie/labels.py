@@ -31,7 +31,8 @@ def running_label(tool: str, args: Mapping[str, Any]) -> str:
     if tool != "search_restaurants":
         return _RUNNING.get(tool, "Working on it")
     words = []
-    if (args.get("min_spice") or 0) >= 3:
+    spice = args.get("min_spice")
+    if isinstance(spice, int) and spice >= 3:  # nothing has checked the arguments yet
         words.append("spicy")
     if args.get("jain_only"):
         words.append("Jain")
@@ -52,7 +53,10 @@ def done_label(tool: str, args: Mapping[str, Any], result: Mapping[str, Any]) ->
     match tool:
         case "search_restaurants":
             count = sum(len(found["dishes"]) for found in result["results"])
-            return f"Found {_count(count, 'dish', 'dishes')}" if count else "Found no match"
+            if count:
+                return f"Found {_count(count, 'dish', 'dishes')}"
+            others = sum(len(found["dishes"]) for found in result["alternatives"])
+            return f"No exact match, but found {others} more to try" if others else "Found no match"
         case "get_menu":
             return f"Read the menu of {result['restaurant']['name']}"
         case "add_to_cart":

@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { onSessionChange } from '@/lib/session'
 import { ApiError, request } from './client'
-import type { Cart, DishType, Menu, Order, Profile, SearchOutput, User } from './types'
+import type { Cart, Chat, DishType, Menu, Order, Profile, SearchOutput, User } from './types'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -57,11 +57,17 @@ export const orderQuery = (id: string) =>
     queryFn: ({ signal }) =>
       request<Order>('GET', `/orders/${encodeURIComponent(id)}`, { signal }),
     staleTime: 0,
-    // The only polling in the app. It stops when the order ends or the tab is hidden.
-    refetchInterval: ({ state }) => (state.data && !isFinished(state.data) ? 5_000 : false),
-    refetchIntervalInBackground: false,
     refetchOnWindowFocus: ({ state }) => !state.data || !isFinished(state.data),
   })
+
+/** The latest chat with Genie, or null if there hasn't been one. */
+export const chatQuery = queryOptions({
+  queryKey: ['genie'],
+  queryFn: ({ signal }) => request<Chat | null>('GET', '/genie/chat', { signal }),
+  staleTime: Infinity, // replies are added to it as they arrive
+  // Only after a reload in the middle of a reply, which the server is still saving.
+  refetchInterval: ({ state }) => (state.data?.is_replying ? 1_500 : false),
+})
 
 export const useCarts = () => useQuery(cartsQuery)
 export const cartAt = (carts: Cart[] | undefined, restaurantId: string | undefined) =>

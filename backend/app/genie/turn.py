@@ -7,9 +7,13 @@ from uuid import UUID
 from app.genie.guard import ChatRules
 from app.genie.models import InputType
 from app.genie.schemas import (
+    BillItem,
     CartEvent,
     DoneEvent,
     Item,
+    OptionsItem,
+    OrderItem,
+    QuestionItem,
     StreamEvent,
     TextItem,
     ThinkingEvent,
@@ -36,6 +40,9 @@ class Turn:
     items: list[Item] = field(default_factory=list)
     tool_calls: int = 0
     results: dict[str, Any] = field(default_factory=dict)  # of finished tools, by call id
+    # Genie found dishes, but the user hasn't been shown any of them yet.
+    has_unshown_dishes: bool = False
+    was_told_to_show: bool = False
     # Tools run one at a time, so "add this and show the bill" can't happen in the wrong order.
     # Stopping waits for it too, so an order or a cart change is never cut in half.
     tool_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -47,6 +54,8 @@ class Turn:
     def send(self, event: StreamEvent) -> None:
         """Stream an event, and keep it for the saved chat if it belongs there."""
         self._events.put_nowait(event)
+        if isinstance(event, OptionsItem | QuestionItem | BillItem | OrderItem | CartEvent):
+            self.has_unshown_dishes = False
         if isinstance(event, ThinkingEvent | CartEvent | DoneEvent):
             return
         if isinstance(event, TextItem) and self.items and isinstance(self.items[-1], TextItem):
@@ -58,6 +67,11 @@ class Turn:
                     self.items[index] = event
                     return
         self.items.append(event)
+
+    @property
+    def must_show_dishes(self) -> bool:
+        """Whether a reply that ends now would leave out the cards. Genie is told only once."""
+        return self.has_unshown_dishes and not self.was_told_to_show
 
     def end(self) -> None:
         self._events.put_nowait(None)

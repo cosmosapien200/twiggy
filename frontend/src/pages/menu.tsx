@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { ArrowLeft, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { CartAside } from '@/features/cart-contents'
 import { DishRow } from '@/features/dish-row'
+import { useGenie } from '@/features/genie/genie-context'
 import { RestaurantFacts } from '@/features/restaurant-card'
 import { plural } from '@/lib/format'
 
@@ -38,6 +40,7 @@ export function MenuPage() {
   const [params] = useSearchParams()
   const wanted = params.get('dish')?.toLowerCase()
   const { data, error, isPending, refetch } = useMenu(id)
+  const { open: genieOpen } = useGenie() // it takes the cart's place, and shows the carts itself
   const [find, setFind] = useState('')
   const [vegOnly, setVegOnly] = useState(false)
   const groups = useMemo(() => {
@@ -94,7 +97,7 @@ export function MenuPage() {
           ))}
         </div>
       </header>
-      <div className="mt-5 grid gap-x-8 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className={cn('mt-5 grid gap-x-8', !genieOpen && 'xl:grid-cols-[minmax(0,1fr)_21rem]')}>
         <div className="min-w-0">
           <div className="space-y-3">
             {!restaurant.is_open && <Notice>{restaurant.name} is closed right now. You can fill your cart, but not order until it opens.</Notice>}
@@ -139,13 +142,13 @@ export function MenuPage() {
               <h2 id={`${anchor(name)}-title`} className="text-2xl font-wide">
                 {name}{group.length > 1 && name !== 'More dishes' && name !== 'Menu' && <span className="ml-2 font-sans text-base font-medium tracking-normal text-muted-foreground">{group.length} options</span>}
               </h2>
-              <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+              <ul className="mt-3 grid gap-3 roomy:grid-cols-2">
                 {group.map((dish) => <DishRow key={dish.id} dish={dish} restaurant={restaurant} />)}
               </ul>
             </section>
           ))}
         </div>
-        <CartAside restaurant={restaurant} />
+        {!genieOpen && <CartAside restaurant={restaurant} />}
       </div>
     </div>
   )
