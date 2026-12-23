@@ -2,7 +2,7 @@
 
 How the live Twiggy site is hosted, and how to update it. Last updated 2026-12-24.
 
-**No passwords or keys belong in this file.** It is in git.
+**No passwords, keys or live addresses belong in this file.** It is in git. The addresses are left out so that bots don't find the site here and use up its free limits.
 
 ## Overview
 
@@ -10,7 +10,7 @@ How the live Twiggy site is hosted, and how to update it. Last updated 2026-12-2
 People                              AI agents
         |  HTTPS                            |
 Vercel: the website                         |
-        |  forwards /api                    |  /mcp
+        |  forwards /api and /mcp           |  /mcp
 Northflank: the backend's Docker image, port 8000
         |-- Neon: Postgres database
         |-- Sarvam: Genie's model
@@ -18,12 +18,12 @@ Northflank: the backend's Docker image, port 8000
 
 | Part | Where | Details |
 |---|---|---|
-| Backend | Northflank | https://backend.twiggy.cosmosapien.in |
+| Backend | Northflank | Its own domain, set in Northflank |
 | Docker image | Docker Hub, private | `lokesh824/twiggy-backend:latest`, for `linux/amd64` |
-| Database | Neon | Project `solitary-art-94764575`, branch `production`, database `twiggy`, Postgres 18, London (`eu-west-2`) |
+| Database | Neon | Branch `production`, database `twiggy`, Postgres 18, London (`eu-west-2`) |
 | Genie's model | Sarvam | `sarvam-105b`, low thinking. At most 60 requests a minute for the whole site |
-| Website | Vercel | https://twiggy-taupe.vercel.app, project `twiggy` |
-| Genie's fallback model | Not set up yet | If Sarvam fails, Genie says it couldn't answer |
+| Website | Vercel | Project `twiggy`, on its own domain |
+| Genie's fallback model | Google AI Studio | `gemma-4-31b-it`, used when Sarvam fails. Much slower |
 
 Useful addresses:
 
@@ -49,6 +49,7 @@ Environment variables:
 | `PORT` | `8000` |
 | `PROD_DATABASE_URL` | Neon's address for the **`backend`** role |
 | `SARVAM_API_KEY` | The Sarvam key |
+| `GENIE_FALLBACK_URL`, `GENIE_FALLBACK_NAME`, `GENIE_FALLBACK_KEY` | The fallback model, as in `.env.example` |
 
 Restart the service after changing one. If the database address or Sarvam key is missing, the backend stops at startup and the log names it.
 
@@ -64,7 +65,7 @@ Restart the service after changing one. If the database address or Sarvam key is
 
 The website needs no keys.
 
-- **`/api` is forwarded to the backend,** so the browser only talks to one site and the backend needs no CORS setup. If the backend's address changes, change it there and deploy again.
+- **`/api` and `/mcp` are forwarded to the backend.** The browser only talks to one site, so the backend needs no CORS setup, and AI agents can use the website's address too. If the backend's address changes, change it there and deploy again.
 - **Other addresses open the app,** so links such as `/orders` work directly.
 - Vercel ends a forwarded request after 120 seconds. The website reconnects by itself when that cuts off order tracking.
 
@@ -113,7 +114,7 @@ Run these from `backend/`.
 5. Check it:
 
    ```bash
-   curl https://backend.twiggy.cosmosapien.in/api/health
+   curl https://BACKEND_ADDRESS/api/health
    ```
 
    This only shows that the server is up. Log in and search too, to check the database.

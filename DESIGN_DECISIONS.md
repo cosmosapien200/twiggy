@@ -370,7 +370,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 ### 36. The website runs on Vercel
 **Date:** 2026-12-24
 
-**Decision:** Vercel's free plan serves the website and forwards `/api` to the backend on Northflank. It deploys from the `prod` branch only.
+**Decision:** Vercel's free plan serves the website and forwards `/api` and `/mcp` to the backend on Northflank. It deploys from the `prod` branch only.
 
 **Why:** The website is only static files, so it needs no server or image of its own. Forwarding keeps everything on one address for the browser, so the backend needs no CORS setup.
 
