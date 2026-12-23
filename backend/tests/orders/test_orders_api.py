@@ -95,13 +95,16 @@ async def test_empty_cart_cannot_be_previewed(client):
     assert (await preview(client, await new_user(client))).status_code == 409
 
 
-@pytest.mark.parametrize(("budget", "over"), [(420, False), (419, True)])
+@pytest.mark.parametrize(("budget", "over"), [(420, 0), (419, 1), (None, 0)])
 async def test_budget_is_compared_with_the_total_including_delivery(
     client, restaurant, budget, over
 ):
     user = await new_user(client, budget=budget)
     await add(client, user, restaurant.dishes[0], 2)
-    assert (await preview(client, user)).json()["over_default_budget"] is over
+    shown = (await preview(client, user)).json()
+    assert (shown["budget"], shown["over_budget_by"]) == (budget, over)
+    # A person pressing the button may go over it.
+    assert (await place(client, user, shown["confirmation_id"])).status_code == 201
 
 
 # Placing

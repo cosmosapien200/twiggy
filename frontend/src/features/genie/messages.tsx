@@ -120,7 +120,7 @@ function Item({ chat, message, item, canAnswer }: { chat: Chat; message: ChatMes
         </p>
       )
     }
-    case 'options': return <OptionsCard item={item} canAnswer={canAnswer} />
+    case 'options': return <OptionsCard chat={chat} item={item} />
     case 'question': return <QuestionCard item={item} canAnswer={canAnswer} />
     case 'bill': return <BillCard chat={chat} item={item} />
     case 'rule': return <RuleCard chat={chat} item={item} />

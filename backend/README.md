@@ -91,7 +91,7 @@ It is always the same, and has traps the real files don't, such as dishes with u
 | `POST /api/genie/chats/{id}/orders` | Yes | Place an order with a bill's button |
 | `DELETE /api/genie/chats/{id}/rules` | Yes | Remove an allergy or diet said in the chat |
 
-Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. All money in the API is in rupees.
+Send the token as `Authorization: Bearer <token>`. Tokens last 30 days, or 60 for test users. All money in the API is in rupees.
 
 ### Genie
 

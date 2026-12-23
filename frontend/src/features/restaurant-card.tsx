@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 import type { Restaurant, SearchResult } from '@/api/types'
 import { DishArt } from '@/components/dish-art'
 import { FoodMark, UnsafeTag } from '@/components/food'
+import { readDiet } from '@/lib/diet'
 import { rupees } from '@/lib/format'
 import { Rating } from './dish-row'
 
@@ -15,6 +16,8 @@ export function RestaurantCard({ result, dishType, showDish }: { result: SearchR
   const { restaurant, dishes, matching_dishes, from_price, from_minutes } = result
   const { pathname, search } = useLocation() // so the menu can link back to this same list
   const best = dishes[0]
+  const diet = readDiet(new URLSearchParams(search).get('diet'))
+  const wanted = new URLSearchParams({ ...(dishType && { dish: dishType }), ...(diet && { diet }) })
   return (
     <li className="group relative flex min-w-0 gap-4 rounded-xl bg-card p-3 shadow-sm ring-1 ring-border transition duration-300 has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/60 hover:-translate-y-1 hover:shadow-xl hover:shadow-ember/15 sm:flex-col sm:gap-0 sm:p-0">
       <div className="relative size-28 shrink-0 overflow-hidden rounded-lg sm:aspect-[16/9] sm:size-auto sm:rounded-b-none sm:rounded-t-xl">
@@ -25,7 +28,7 @@ export function RestaurantCard({ result, dishType, showDish }: { result: SearchR
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-xl leading-tight font-wide">
             <Link
-              to={{ pathname: `/restaurants/${restaurant.id}`, search: dishType ? `?${new URLSearchParams({ dish: dishType })}` : '' }}
+              to={{ pathname: `/restaurants/${restaurant.id}`, search: wanted.toString() }}
               state={{ from: pathname + search }}
               className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:ring-0"
             >

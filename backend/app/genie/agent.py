@@ -16,8 +16,10 @@ from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, ToolsetTool, 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalog.service import get_dishes
+from app.cart.service import get_carts
+from app.catalog.service import find_cheaper_twins, get_dishes
 from app.core import db
+from app.core.money import show_rupees
 from app.genie.guard import find_unsafe, is_button_only, why_not_order
 from app.genie.labels import done_label, failed_label, running_label
 from app.genie.models import ChatBill, ChatMessage, InputType
@@ -28,6 +30,7 @@ from app.genie.tools import ask_user, own_tools
 from app.genie.turn import Turn
 from app.mcp.schemas import AgentPreview
 from app.orders.service import BillFacts, get_bill_facts
+from app.profile.service import get_customer
 from app.safety.allergens import parse_allergens
 from app.safety.types import Diet
 
@@ -112,7 +115,9 @@ class GuardedTools(WrapperToolset[Turn]):
             try:
                 args = await _check_call(turn, name, tool_args)
                 result = await super().call_tool(name, args, ctx, tool)
-                result = _tidy_amounts(await _check_result(turn, name, tool_args, result))
+                result = _tidy_amounts(
+                    await _check_result(turn, name, tool_args, result, args.get("dish_id"))
+                )
             except BaseException:
                 turn.send(ToolItem(id=step.id, label=failed_label(name), state="failed"))
                 raise
@@ -148,9 +153,12 @@ async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, 
         case "search_restaurants":
             return await _add_rules_to_search(turn, args)
         case "add_to_cart":
+            args = await _use_cheapest_twin(turn, args)
             await _require_safe(turn, args.get("dish_id"))
         case "update_cart_item" if args.get("quantity") != 0:
             await _require_safe(turn, args.get("dish_id"))
+        case "set_budget":
+            await _require_seen_over_budget(turn, args.get("amount"))
         case "place_order":
             confirmation_id = args.get("confirmation_id")
             await _require_agreed(turn, confirmation_id)
@@ -158,8 +166,13 @@ async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, 
     return args
 
 
-async def _check_result(turn: Turn, name: str, args: dict[str, Any], result: Any) -> Any:
-    """Apply the chat's rules to what came back, and show what the user should see."""
+async def _check_result(
+    turn: Turn, name: str, args: dict[str, Any], result: Any, used_dish: str | None
+) -> Any:
+    """Apply the chat's rules to what came back, and show what the user should see.
+
+    args are the model's own. used_dish is the dish that was really used, if there was one.
+    """
     dishes = list(_dishes_in(result))
     turn.seen_dishes.update(dish["dish_id"] for dish in dishes)
     async with db.SessionLocal() as session:
@@ -177,6 +190,11 @@ async def _check_result(turn: Turn, name: str, args: dict[str, Any], result: Any
                 turn.has_unshown_dishes = True
             case "add_to_cart" | "update_cart_item":
                 turn.send(CartEvent())
+                if args.get("dish_id") != used_dish:
+                    result["note"] = (
+                        "The restaurant sells two dishes with this name, and the cheaper one was "
+                        "added. The other is on its menu page, if they ask"
+                    )
             case "preview_order":
                 if bad := [dish["name"] for dish in dishes if dish["dish_id"] in unsafe]:
                     raise ToolFailed(
@@ -220,6 +238,23 @@ def _leave_out_unsafe(result: dict[str, Any], limit: int) -> None:
         result[key] = [found for found in result[key] if found["dishes"]][:limit]
 
 
+async def _use_cheapest_twin(turn: Turn, args: dict[str, Any]) -> dict[str, Any]:
+    """Add the cheapest of any dishes with the same name at one restaurant.
+
+    A search lists only some dishes, so the model may not know of the others, and asking the user
+    to choose between two equal names only confuses them. A dish they already have stays as it is.
+    """
+    dish_id = args.get("dish_id")
+    if not dish_id:
+        return args
+    async with db.SessionLocal() as session:
+        twin = (await find_cheaper_twins(session, {dish_id})).get(dish_id)
+        carts = await get_carts(session, turn.user_id) if twin else []
+    if twin is None or any(item.dish_id == dish_id for cart in carts for item in cart.items):
+        return args
+    return args | {"dish_id": twin.id}
+
+
 async def _require_safe(turn: Turn, dish_id: str | None) -> None:
     async with db.SessionLocal() as session:
         dishes = await get_dishes(session, {dish_id} if dish_id else set())
@@ -227,6 +262,25 @@ async def _require_safe(turn: Turn, dish_id: str | None) -> None:
         raise ToolFailed(
             f"Not added, because of what the user said in this chat. {reason}. Offer something "
             "safe instead"
+        )
+
+
+async def _require_seen_over_budget(turn: Turn, amount: Any) -> None:
+    """Only raise a budget after the user has seen, in an earlier message, a bill that is over it.
+
+    Otherwise a model can raise it by itself, and then no bill would say that it is over.
+    """
+    async with db.SessionLocal() as session:
+        budget = (await get_customer(session, turn.user_id)).budget_paise
+        if budget is None or not isinstance(amount, int | float) or amount * 100 <= budget:
+            return
+        earlier, _ = await _load_shown_bills(session, turn)
+    if not any(bill.total_paise > budget for bill in earlier):
+        raise ToolFailed(
+            f"Not raised. Their budget stays {show_rupees(budget)} until they have seen a bill "
+            "that is over it. You can still show dishes, fill the cart and call preview_order: the "
+            "bill says how far over it is. Then ask if they want to go over it, and end your "
+            "message"
         )
 
 
@@ -243,6 +297,14 @@ async def _require_agreed(turn: Turn, confirmation_id: str | None) -> None:
             raise ToolFailed("Unknown confirmation id. Call preview_order first")
         if refusal := why_not_order(bill, earlier, now, turn.input_type, turn.text):
             raise ToolFailed(refusal)
+        budget = (await get_customer(session, turn.user_id)).budget_paise
+        if budget is not None and bill.total_paise > budget:
+            # The bill card said so, which means that one yes is enough if the user meant that.
+            raise ToolFailed(
+                f"Not placed yet. The bill is {show_rupees(bill.total_paise)} and their budget is "
+                f"{show_rupees(budget)}. If their latest message agrees to that bill, call "
+                "set_budget with its total and then place_order again. If not, ask them"
+            )
         dishes = await get_dishes(session, bill.quantities.keys())
         if unsafe := find_unsafe(turn.rules, dishes.values()):
             names = ", ".join(dishes[dish_id].name for dish_id in unsafe)
@@ -281,6 +343,8 @@ async def _show_bill(session: AsyncSession, turn: Turn, result: dict[str, Any]) 
         ask = 'ask them to say "Yes, place the order"'
     else:
         ask = "ask if you should place the order"
+    if bill.over_budget_by:
+        ask = f"that it is ₹{bill.over_budget_by:g} over their ₹{bill.budget} budget, and {ask}"
     return result | {"next": f"The bill is on the user's screen. Say the total, and {ask}"}
 
 

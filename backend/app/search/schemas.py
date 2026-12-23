@@ -4,7 +4,7 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.profile.schemas import AllergenLabels
-from app.safety.types import Allergen, FoodType
+from app.safety.types import Allergen, Diet, FoodType
 
 SearchText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 SpiceLevel = Annotated[int, Field(ge=0, le=5)]
@@ -23,6 +23,11 @@ class SearchInput(BaseModel):
     cuisine: SearchText | None = None
     veg_only: bool = False
     jain_only: bool = False
+    diet: Diet | None = Field(
+        None,
+        description="Only dishes that fit this diet. If it is looser than the profile's, dishes "
+        "outside the user's own diet are found too, with the reason they are unsafe",
+    )
     avoid_allergens: AllergenLabels = Field(
         [], description="Allergens to avoid for this search, on top of the ones in the profile"
     )

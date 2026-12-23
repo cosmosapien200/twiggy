@@ -1,13 +1,14 @@
 """Streaming, saved chats, limits, and what happens when something goes wrong."""
 
 import asyncio
+import json
 from uuid import UUID
 
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.fallback import FallbackModel
-from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -347,3 +348,66 @@ async def test_a_slow_reply_ends(chat, session, monkeypatch):
     turn = await start(chat, session, "hi", Paused("Never"))
     events = [event async for event in turn.events()]
     assert events[-2].message == service.TOO_SLOW
+
+
+async def test_cards_leave_out_lookalikes(chat, session):
+    """Two dishes with the same name from one restaurant would look like a mistake."""
+    twins = [
+        make_dish("t1", name="Rice", price_paise=34100),
+        make_dish("t2", name="Rice", price_paise=27200),
+    ]
+    await save(session, make_restaurant("r2", dishes=[*twins, make_dish("t3")]))
+    show = ("show_options", {"dish_ids": ["t1", "t2", "t3"]})
+    events = await chat.say("rice", [("get_menu", {"restaurant_id": "r2"})], [show], "Which one?")
+    [card] = of_type(events, "options")
+    assert [option["dish"]["dish_id"] for option in card["options"]] == ["t2", "t3"]
+
+
+async def test_a_cheaper_dish_with_the_same_name_comes_first(chat, session):
+    """A search lists only some dishes of a restaurant, so the model could miss the cheaper one."""
+    dishes = [
+        make_dish("t1", name="Rice", price_paise=34100),
+        make_dish("t2", name="Rice", price_paise=27200),
+        make_dish("t3", name="Rice", price_paise=30000),
+        make_dish("t4", name="Rice", price_paise=10000, is_available=False),
+    ]
+    await save(session, make_restaurant("r2", dishes=dishes))
+    see = ("get_menu", {"restaurant_id": "r2"})
+    show = ("show_options", {"dish_ids": ["t1"]})
+    events = await chat.say("rice", [see], [show], "This one?")
+    assert of_type(events, "options")[0]["options"][0]["dish"]["dish_id"] == "t2"
+
+    await chat.say("add it", [add("t1")], "Done")
+    added = tool_returns(chat)[-1].content
+    assert [item["dish_id"] for item in added["items"]] == ["t2"]
+    assert "cheaper one was added" in added["note"]
+
+    # One that the user added from the menu page isn't swapped.
+    item = {"dish_id": "t3", "quantity": 1}
+    await chat.client.post("/api/carts/items", json=item, headers=chat.user)
+    await chat.say("one more of the ₹300 one", [add("t3")], "Done")
+    items = tool_returns(chat)[-1].content["items"]
+    assert {item["dish_id"]: item["quantity"] for item in items} == {"t2": 1, "t3": 2}
+
+
+async def test_words_before_the_cards_are_not_repeated(chat):
+    """Some models write their answer, call the tool, and then write it again."""
+
+    async def answer_twice(messages, info):
+        yield "Try one of these "
+        yield {0: DeltaToolCall(name="show_options", json_args=json.dumps(OPTIONS[1]))}
+
+    chat.model.raw = answer_twice
+    events = await chat.say("find", [SEARCH], "raw", "Try one of these")
+    assert words_in(events) == "Try one of these"
+
+
+async def test_equal_dishes_get_one_card(chat, session):
+    """The contest's data sells some dishes twice, with the same name and price."""
+    dishes = [make_dish(id_, name="Rice") for id_ in ("t1", "t2")]
+    await save(session, make_restaurant("r2", dishes=[*dishes, make_dish("t3", name="Dal")]))
+    see = ("get_menu", {"restaurant_id": "r2"})
+    show = ("show_options", {"dish_ids": ["t2", "t3", "t1"]})
+    events = await chat.say("rice", [see], [show], "These?")
+    [cards] = of_type(events, "options")
+    assert [card["dish"]["name"] for card in cards["options"]] == ["Rice", "Dal"]

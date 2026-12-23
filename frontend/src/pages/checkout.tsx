@@ -252,9 +252,9 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
 
       <section aria-label="Bill" className="h-fit space-y-4 rounded-xl bg-turmeric-soft p-5 roomy:sticky roomy:top-22">
         <BillSummary bill={preview.bill} />
-        {preview.over_default_budget && (
+        {preview.over_budget_by > 0 && preview.budget !== null && (
           <p className="font-semibold">
-            This is over your usual budget{profile?.default_budget ? ` of ${rupees(profile.default_budget)}` : ''}. You can still order.
+            This is {rupees(preview.over_budget_by)} over your {rupees(preview.budget)} budget. You can still order.
           </p>
         )}
         {unsafe.length > 0 && (

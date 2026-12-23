@@ -11,6 +11,7 @@ from app.catalog.service import (
     cuisine_of,
     find_dishes,
     get_restaurant_with_menu,
+    is_allergen_safe,
     open_hours,
     unsafe_reason,
 )
@@ -77,7 +78,8 @@ async def search(
 ) -> SearchOutput:
     """Find dishes this user can order, grouped by restaurant.
 
-    Only the web app may set allow_unsafe. Without it, include_unsafe is ignored.
+    Only the web app may set allow_unsafe. Without it, nothing unsafe is ever found, whatever
+    include_unsafe or diet say.
     """
     now = clock.now()
     customer = await get_customer(session, user_id)
@@ -117,6 +119,8 @@ async def search(
         include_closed=wanted.include_closed,
         include_unsafe=True,
     ):
+        if wanted.diet and unsafe_reason(dish, wanted.diet, frozenset()):
+            continue
         restaurant = dish.restaurant
         eta = dish.prep_minutes + delivery.travel_minutes
         if wanted.max_eta_minutes is not None and eta > wanted.max_eta_minutes:
@@ -125,7 +129,9 @@ async def search(
         total = make_bill([line], restaurant.id, delivery.fee_paise, offers).total_paise
         if wanted.max_total is not None and total > wanted.max_total * 100:
             continue
-        if reason and not include_unsafe:
+        # Choosing a looser diet in the web app asks for exactly these, but never for allergens.
+        asked_for = allow_unsafe and wanted.diet and is_allergen_safe(dish, customer.allergens)
+        if reason and not include_unsafe and not asked_for:
             hidden.append(reason)
             continue
         restaurants[restaurant.id] = restaurant

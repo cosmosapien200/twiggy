@@ -1,6 +1,9 @@
 """The contest's hidden tests depend on this endpoint, so its contract must not change."""
 
+from datetime import timedelta
+
 import pytest
+from sqlalchemy import text
 
 from tests.helpers import auth
 
@@ -29,6 +32,12 @@ async def test_creates_a_user_with_the_given_profile(client, diet):
         "longitude": None,
         "default_budget": 500,
     }
+
+
+async def test_tokens_last_until_the_contest_ends(client, session):
+    await create(client)
+    lasts = await session.scalar(text("SELECT expires_at - now() FROM auth_tokens"))
+    assert lasts > timedelta(days=45)
 
 
 async def test_each_call_creates_a_new_user(client):

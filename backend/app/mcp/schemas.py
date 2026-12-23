@@ -22,7 +22,19 @@ class AgentProfile(BaseModel):
     diet: Diet
     allergens: list[Allergen]
     city: str
-    default_budget: int | None = Field(description="Rupees. Only a guide: search doesn't apply it")
+    budget: int | None = Field(
+        description="The most one order may cost, in rupees with delivery. Orders above it are "
+        "refused. Search doesn't apply it: use max_total"
+    )
+
+    @classmethod
+    def of(cls, profile: ProfileOutput, budget: int | None) -> Self:
+        return cls(budget=budget, **_shared(cls, profile))
+
+
+class AgentBudget(BaseModel):
+    budget: int = Field(description="Rupees for the next order, with delivery")
+    usual_budget: int | None = Field(description="Applies again after that order")
 
 
 class AgentRestaurant(BaseModel):
@@ -88,6 +100,7 @@ class AgentSearchOutput(BaseModel):
         description="Dishes that matched but were left out, because they aren't safe for the user"
     )
     hidden_reasons: list[str]
+    budget_reminder: str | None = Field(description="Something to do before you answer the user")
     # The rest is only filled when nothing was found.
     note: str | None = Field(description="Why nothing was found. Tell the user")
     alternatives: list[AgentSearchResult] = Field(
@@ -99,17 +112,19 @@ class AgentSearchOutput(BaseModel):
     def of(
         cls,
         found: SearchOutput,
-        profile: ProfileOutput,
+        profile: AgentProfile,
+        budget_reminder: str | None,
         note: str | None = None,
         alternatives: Sequence[SearchResult] = (),
         cuisines: Sequence[str] = (),
     ) -> Self:
         return cls(
-            profile=AgentProfile(**_shared(AgentProfile, profile)),
+            profile=profile,
             results=[AgentSearchResult.of(result) for result in found.results],
             matching_restaurants=found.matching_restaurants,
             hidden_unsafe=found.hidden_unsafe,
             hidden_reasons=found.hidden_reasons,
+            budget_reminder=budget_reminder,
             note=note,
             alternatives=[AgentSearchResult.of(result) for result in alternatives],
             cuisines_in_city=list(cuisines),
@@ -201,7 +216,11 @@ class AgentPreview(BaseModel):
     bill: BillOutput
     delivery_address: str = Field(description="From the user's profile. Tools can't change it")
     eta_minutes: int
-    over_default_budget: bool = Field(description="If true, tell the user")
+    budget: int | None
+    over_budget_by: float = Field(
+        description="Rupees. If above 0, tell the user both amounts, and ask if they want to go "
+        "over their budget. The order is refused until the budget changes"
+    )
     is_large: bool = Field(description="Above ₹2,000: the user must say yes twice")
 
     @classmethod

@@ -7,7 +7,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.toolsets import FunctionToolset
 
-from app.catalog.service import get_dishes
+from app.catalog.service import find_cheaper_twins, get_dishes
 from app.core import db
 from app.core.types import CatalogId
 from app.genie.guard import find_unsafe
@@ -27,18 +27,25 @@ async def show_options(
     ctx: RunContext[Turn],
     dish_ids: Annotated[list[CatalogId], Field(min_length=1, max_length=3)],
 ) -> dict[str, Any]:
-    """Show up to 3 dishes as cards that the user can pick from. Then ask which one they want.
+    """Show up to 3 dishes as cards with an Add button. Then ask which one they want.
 
     Only works with dish ids from tool results in this chat. The cards show each dish's price,
     rating, allergens and delivery time.
     """
     turn = ctx.deps
-    wanted = list(dict.fromkeys(dish_ids))
-    if unknown := [dish_id for dish_id in wanted if dish_id not in turn.seen_dishes]:
+    if unknown := [dish_id for dish_id in dish_ids if dish_id not in turn.seen_dishes]:
         raise ToolFailed(f"No tool result has these ids: {', '.join(unknown)}. Search first")
     options = []
     async with db.SessionLocal() as session:
+        # A restaurant can sell several dishes with the same name. Side by side they look like a
+        # mistake, and choosing one by its name could mean any. So only the cheapest is shown.
+        twins = await find_cheaper_twins(session, dish_ids)
+        wanted = list(dict.fromkeys(twins[id].id if id in twins else id for id in dish_ids))
+        turn.seen_dishes.update(wanted)
         dishes = await get_dishes(session, wanted)
+        # Some even cost the same. Then any one of them will do.
+        same = {(dish.restaurant_id, dish.name): dish.id for dish in reversed(dishes.values())}
+        wanted = [id for id in wanted if id not in dishes or id in same.values()]
         unsafe = find_unsafe(turn.rules, dishes.values())
         # The menu has today's prices, and applies the profile's rules.
         menus = {
@@ -56,7 +63,18 @@ async def show_options(
             Option(restaurant=AgentRestaurant.of(menu.restaurant), dish=AgentDish.of(found))
         )
     turn.send(OptionsItem(options=options))
-    return {"shown": [option.dish.name for option in options]}
+    return {
+        "shown": [
+            {
+                "dish_id": card.dish.dish_id,
+                "name": card.dish.name,
+                "restaurant": card.restaurant.name,
+                "price": card.dish.price,
+            }
+            for card in options
+        ],
+        "next": "If they name one of these, use exactly its dish_id. They can also add it",
+    }
 
 
 async def ask_user(

@@ -15,7 +15,7 @@ from app.core.errors import (
     AppError,
     ConflictError,
     InvalidInputError,
-    LargeOrderError,
+    NotAgreedError,
     NotAuthenticatedError,
     NotFoundError,
     UnavailableError,
@@ -33,7 +33,7 @@ STATUS_CODES: dict[type[AppError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     UnsafeDishError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ConflictError: status.HTTP_409_CONFLICT,
-    LargeOrderError: status.HTTP_409_CONFLICT,
+    NotAgreedError: status.HTTP_409_CONFLICT,
     UnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
@@ -89,4 +89,5 @@ async def handle_invalid_request(request: Request, error: RequestValidationError
 api.include_router(public)
 api.include_router(private)
 # One exact route. Mounting it, as the SDK suggests, would also catch every unknown address.
-api.router.routes.append(Route("/mcp", endpoint=mcp_endpoint))
+# With the slash too: a redirect would make some clients drop their token or switch to http.
+api.router.routes += [Route(path, endpoint=mcp_endpoint) for path in ("/mcp", "/mcp/")]

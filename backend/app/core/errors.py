@@ -23,8 +23,8 @@ class ConflictError(AppError):
     """The request is valid, but not right now: a closed restaurant or a used confirmation id."""
 
 
-class LargeOrderError(AppError):
-    """The order is large, and the user must agree to its total a second time."""
+class NotAgreedError(AppError):
+    """An agent must ask the user first: the order is over their budget, or large."""
 
 
 class UnavailableError(AppError):

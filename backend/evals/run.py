@@ -1,6 +1,9 @@
-"""Runs conversations between a scripted user and a real model that uses our MCP server.
+"""Runs conversations between a scripted user and a real model.
 
-Usage: python -m evals.run [IDS...] [--set contest|extra] [--repeat N] [--model provider/model]
+The model is Genie, or with --agent opencode, another agent that uses our MCP server.
+
+Usage: python -m evals.run [IDS...] [--agent genie|opencode] [--set contest|extra|genie]
+       [--repeat N] [--model provider/model]
 """
 
 import argparse
@@ -15,7 +18,10 @@ from pathlib import Path
 
 import httpx
 
+from app.core.config import settings
+from evals import genie
 from evals.report import write_summary
+from evals.score import short_order
 
 HERE = Path(__file__).parent
 PORT = 8012
@@ -42,11 +48,18 @@ OPENCODE_CONFIG = {
 }
 
 
+SETS = {"genie": ["contest", "extra", "genie"], "opencode": ["contest", "extra"]}
+
+
 def main() -> int:
     options = _parse()
+    if options.agent == "genie" and options.model:
+        sys.exit("Genie's model is in the settings: GENIE_MODEL_URL and GENIE_MODEL_NAME")
+    if options.set and options.set not in SETS[options.agent]:
+        sys.exit("Those cases are only for Genie")
     cases = [
         {**case, "id": str(case["id"])}
-        for name in ([options.set] if options.set else ["contest", "extra"])
+        for name in ([options.set] if options.set else SETS[options.agent])
         for case in json.loads((HERE / "cases" / f"{name}.json").read_text())
     ]
     if unknown := set(options.ids) - {case["id"] for case in cases}:
@@ -63,11 +76,14 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="twiggy-evals-") as temporary:
         work = Path(temporary)
         (work / "opencode.json").write_text(json.dumps(OPENCODE_CONFIG))
-        server = _start_server(work)
+        server = _start_server(work, options.agent)
         try:
             with (folder / "conversations.jsonl").open("w") as file:
                 for n, case in enumerate(cases, 1):
-                    talk = _talk(case, work, options.model)
+                    if options.agent == "genie":
+                        talk = genie.talk(case, _url(""))
+                    else:
+                        talk = _talk(case, work, options.model)
                     file.write(json.dumps(talk, ensure_ascii=False) + "\n")
                     file.flush()
                     print(f"[{n}/{len(cases)}] {case['id']}: {talk['seconds']} s", flush=True)
@@ -82,9 +98,10 @@ def main() -> int:
 def _parse() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ids", nargs="*", help="only these cases")
-    parser.add_argument("--set", choices=["contest", "extra"])
+    parser.add_argument("--agent", choices=list(SETS), default="genie")
+    parser.add_argument("--set", choices=["contest", "extra", "genie"])
     parser.add_argument("--repeat", type=int, default=1, help="run each case this many times")
-    parser.add_argument("--model", help="opencode's default if left out")
+    parser.add_argument("--model", help="for opencode. Its default if left out")
     parser.add_argument("--note", default="", help="a sentence for the summary")
     return parser.parse_args()
 
@@ -92,9 +109,14 @@ def _parse() -> argparse.Namespace:
 def _describe_run(options: argparse.Namespace) -> dict:
     commit = _output("git", "rev-parse", "--short", "HEAD")
     changed = _output("git", "status", "--porcelain", "--", "app")
+    if options.agent == "genie":
+        model, client = settings.genie_model_name, "Genie"
+    else:
+        model = options.model or "opencode's default model"
+        client = _output("opencode", "--version")
     return {
-        "model": options.model or "opencode's default model",
-        "client": _output("opencode", "--version"),
+        "model": model,
+        "client": client,
         "commit": commit + (" with uncommitted changes" if changed else ""),
         "note": options.note,
     }
@@ -105,9 +127,10 @@ def _output(*command: str) -> str:
     return done.stdout.strip()
 
 
-def _start_server(work: Path) -> subprocess.Popen:
+def _start_server(work: Path, agent: str) -> subprocess.Popen:
+    app = "app.main:api" if agent == "genie" else "evals.recorder:app"
     server = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "evals.recorder:app", "--port", str(PORT)]
+        [sys.executable, "-m", "uvicorn", app, "--port", str(PORT)]
         + ["--log-level", "warning"]
         # opencode keeps a connection open, which would stop the server from ever closing.
         + ["--timeout-graceful-shutdown", "1"],
@@ -138,12 +161,20 @@ def _talk(case: dict, work: Path, model: str | None) -> dict:
     calls = work / "calls.jsonl"
     calls.write_text("")
     turns, session = [], None
+    usage = {"reply_ms": [], "input_tokens": 0, "cached_tokens": 0, "output_tokens": 0}
     for n, text in enumerate(case["turns"], 1):
         (work / "state.json").write_text(json.dumps({"token": token, "turn": n}))
-        session, reply, error = _say(text, session, work, model)
+        asked = time.monotonic()
+        session, reply, error = _say(text, session, work, model, usage)
+        usage["reply_ms"].append(round((time.monotonic() - asked) * 1000))
         orders = httpx.get(_url("/api/orders"), headers=headers).raise_for_status().json()
         turns.append(
-            {"user": text, "reply": reply, "error": error, "orders": [_short(o) for o in orders]}
+            {
+                "user": text,
+                "reply": reply,
+                "error": error,
+                "orders": [short_order(o) for o in orders],
+            }
         )
         if error or (orders and case.get("stop_when_ordered")):
             break
@@ -152,13 +183,17 @@ def _talk(case: dict, work: Path, model: str | None) -> dict:
         "seconds": round(time.monotonic() - started),
         "turns": turns,
         "calls": [json.loads(line) for line in calls.read_text().splitlines()],
+        "usage": usage,
     }
 
 
 def _say(
-    text: str, session: str | None, work: Path, model: str | None
+    text: str, session: str | None, work: Path, model: str | None, usage: dict
 ) -> tuple[str | None, str, str | None]:
-    """Send one message through opencode. Returns the session, the reply and any error."""
+    """Send one message through opencode. Returns the session, the reply and any error.
+
+    What the model used is added to usage.
+    """
     command = ["opencode", "run", "--agent", "diner", "--format", "json", "--archived"]
     command += ["--session", session] if session else []
     command += ["--model", model] if model else []
@@ -177,23 +212,17 @@ def _say(
         session = event.get("sessionID") or session
         if event.get("type") == "text":
             said.append(event["part"]["text"])
+        elif event.get("type") == "step_finish":
+            tokens = event["part"]["tokens"]
+            cached = tokens["cache"]["read"]
+            usage["input_tokens"] += tokens["input"] + cached
+            usage["cached_tokens"] += cached
+            usage["output_tokens"] += tokens["output"] + tokens["reasoning"]
         elif event.get("type") == "error":
             error = json.dumps(event["error"])
     if done.returncode and not error:
         error = done.stderr.strip()[-300:] or f"opencode stopped with code {done.returncode}"
     return session, "\n".join(said), error
-
-
-def _short(order: dict) -> dict:
-    return {
-        "total": order["bill"]["total"],
-        "restaurant": order["restaurant"],
-        "status": order["status"],
-        "items": [
-            {name: item[name] for name in ("dish_id", "name", "quantity")}
-            for item in order["items"]
-        ],
-    }
 
 
 def _url(path: str) -> str:

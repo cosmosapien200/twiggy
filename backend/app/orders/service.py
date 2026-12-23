@@ -18,7 +18,7 @@ from app.cart.service import (
 from app.catalog.models import Restaurant
 from app.catalog.service import get_dishes
 from app.core import clock, db
-from app.core.errors import ConflictError, LargeOrderError, NotFoundError
+from app.core.errors import ConflictError, NotAgreedError, NotFoundError
 from app.core.money import rupees, show_rupees
 from app.orders.models import Order, OrderPreview, OrderPreviewItem
 from app.orders.schemas import BillOutput, CouponOption, OrderLine, OrderOutput, PreviewOutput
@@ -34,6 +34,7 @@ from app.pricing.service import (
     make_bill,
     why_not_applicable,
 )
+from app.profile.service import Customer, end_budget, get_customer
 
 PREVIEW_LIFETIME = timedelta(minutes=10)
 RECENT_ORDERS = 20
@@ -82,7 +83,6 @@ async def preview_order(
     session.add(preview)
     await session.commit()
 
-    budget = cart.customer.default_budget_paise
     return PreviewOutput(
         confirmation_id=preview.id,
         expires_at=preview.expires_at,
@@ -92,7 +92,8 @@ async def preview_order(
         bill=_bill(preview, bill.offer.title if bill.offer else None),
         delivery_address=preview.delivery_address,
         eta_minutes=preview.eta_minutes,
-        over_default_budget=budget is not None and bill.total_paise > budget,
+        budget=cart.customer.budget_paise // 100 if cart.customer.budget_paise else None,
+        over_budget_by=rupees(_over_budget(bill.total_paise, cart.customer)),
         is_large=bill.total_paise > LARGE_ORDER_PAISE,
         cheaper_coupons=await _find_cheaper_coupons(session, user_id, cart, bill),
     )
@@ -137,15 +138,17 @@ async def get_bill_facts(
     }
 
 
-async def get_large_total(
-    session: AsyncSession, user_id: UUID, confirmation_id: UUID
-) -> int | None:
-    """The preview's total in paise, if it is large enough that an agent must ask again."""
+async def get_question(session: AsyncSession, user_id: UUID, confirmation_id: UUID) -> str | None:
+    """What to ask the user before an agent may place this order, if anything."""
     preview = await _find_preview(session, user_id, confirmation_id)
     if preview is None or clock.now() >= preview.expires_at:
         return None  # place_order will say what is wrong
     total = _total_paise(preview)
-    return total if total > LARGE_ORDER_PAISE else None
+    customer = await get_customer(session, user_id)
+    over = _over_budget(total, customer)
+    if not over and total <= LARGE_ORDER_PAISE:
+        return None
+    return f"This order comes to {show_rupees(total)}{_describe_over(over, customer)}. Place it?"
 
 
 async def place_order(
@@ -154,13 +157,14 @@ async def place_order(
     confirmation_id: UUID,
     *,
     allow_unsafe: bool = False,
-    allow_large: bool = False,
+    by_hand: bool = False,
     confirmed_again: bool = False,
 ) -> OrderOutput:
     """Turn a preview into an order. Every reason to refuse is checked here, in code.
 
-    allow_large means the user agreed to a large total by pressing a button themselves. Agents
-    can't set it. They must be refused once, ask the user, and then send confirmed_again.
+    by_hand means the user pressed a button for this order themselves, so its total is their choice.
+    Agents can't claim that. They can't go over the budget unless they change it first, and for a
+    large order they must be refused once, ask the user, and then send confirmed_again.
     """
     now = clock.now()
     preview = await _find_preview(session, user_id, confirmation_id)
@@ -185,24 +189,13 @@ async def place_order(
     ):
         raise ConflictError("Your delivery address or fee has changed. Preview the order again")
 
-    total = _total_paise(preview)
-    if total > LARGE_ORDER_PAISE and not allow_large:
-        if not (confirmed_again and preview.asked_again_at):
-            preview.asked_again_at = now
-            await session.commit()
-            # Worded with care: a model once retried at once, without asking, when this message
-            # explained how to.
-            raise LargeOrderError(
-                f"Not placed. The total is {show_rupees(total)}. Above "
-                f"{show_rupees(LARGE_ORDER_PAISE)} the user must agree twice, and their earlier "
-                "yes doesn't count. Don't try again now: tell them the total, ask if they are "
-                "sure, and wait for their reply"
-            )
-
+    if not by_hand:
+        await _require_agreed(session, preview, cart.customer, confirmed_again)
     await _require_offer_left(session, user_id, preview)
     order = Order(user_id=user_id, preview_id=preview.id, **plan_stages(now))
     session.add(order)
     await empty_after_order(session, cart.id)
+    await end_budget(session, user_id)
     await session.commit()
     return await get_order(session, user_id, order.id)
 
@@ -253,6 +246,49 @@ async def cancel_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> 
     order.cancelled_at = now
     await session.commit()
     return (await _to_outputs(session, [order]))[0]
+
+
+async def _require_agreed(
+    session: AsyncSession, preview: OrderPreview, customer: Customer, confirmed_again: bool
+) -> None:
+    """Refuse an agent's order that is over the budget, or large and not asked about twice.
+
+    The refusal is worded with care: a model once retried at once, without asking, when it
+    explained how to. So only a second refusal does.
+    """
+    total = _total_paise(preview)
+    over = _over_budget(total, customer)
+    was_asked = preview.asked_again_at is not None
+    if not over and (total <= LARGE_ORDER_PAISE or (confirmed_again and was_asked)):
+        return
+    preview.asked_again_at = clock.now()
+    await session.commit()
+    message = f"Not placed. The total is {show_rupees(total)}{_describe_over(over, customer)}. "
+    if total > LARGE_ORDER_PAISE:
+        message += (
+            f"Above {show_rupees(LARGE_ORDER_PAISE)} the user must agree twice, and their earlier "
+            "yes doesn't count. "
+        )
+    message += (
+        "Don't try again now: tell them the total"
+        + (" and their budget" if over else "")
+        + ", ask if they are sure, and wait for their reply"
+    )
+    if over and was_asked:
+        message += ". If they have already agreed since you asked, call set_budget first"
+    raise NotAgreedError(message)
+
+
+def _over_budget(total_paise: int, customer: Customer) -> int:
+    """How far a total is above the user's budget, in paise."""
+    return 0 if customer.budget_paise is None else max(0, total_paise - customer.budget_paise)
+
+
+def _describe_over(over_paise: int, customer: Customer) -> str:
+    if not over_paise or customer.budget_paise is None:
+        return ""
+    budget = show_rupees(customer.budget_paise)
+    return f", which is {show_rupees(over_paise)} over the budget of {budget}"
 
 
 async def _make_bill(

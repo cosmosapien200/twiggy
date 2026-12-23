@@ -228,7 +228,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 ### 22. MCP server inside the backend
 **Date:** 2026-12-22
 
-**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item` and, since 2026-12-23, `list_orders`. It never sends restaurant or dish descriptions.
+**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item` and, since 2026-12-23, `list_orders` and `set_budget`. It never sends restaurant or dish descriptions.
 
 **Why:** It calls the same services as the web app, so every safety rule applies to agents too, and there is only one thing to deploy. None of the eight tools can remove a dish, which "swap the paneer" needs, or see past orders, which "order my usual" needs. Coupons are part of `preview_order` instead of another tool, because more tools make it easier for a model to pick the wrong one. Eight descriptions in the dataset hide instructions for agents. We tried filtering them with Llama Prompt Guard 2, but at its normal cutoff it caught only three. The others just repeat the cuisine and city.
 
@@ -298,18 +298,31 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - **Allergies and diets said in a chat:** they apply to everything for the rest of that chat, and only add to the profile. Saving them to the profile is the user's choice.
 - **Meaning:** the model decides what the user means. Our code never looks for particular words in a message or a reply.
 - **Dishes come as cards:** if a reply found dishes but shows no card, bill or question, it is sent back once, before the user sees it. Added after Gemma offered dishes in words alone.
+- **Same name, same restaurant:** the contest's data has 739 such groups. Genie always shows and adds the cheapest. A user who wants another can add it from the menu. The menu page still lists them all.
 - **Speaking:** Genie only speaks when spoken to.
 
 **Why:** A model can be talked into things, or make mistakes, so it must not be able to break these. Lists of words such as "yes" or "peanut" would fail in Hinglish, and look safer than they are. We improve understanding with instructions and thinking instead.
 
 **Trade-offs:** If the model takes something else for a yes, or misses an allergy the user mentions, code can't notice. The user still sees the bill before every order.
 
+### 30. A budget that agents can't go over
+**Date:** 2026-12-23. Adds to decisions 10 and 23.
+
+**Decision:** Every user has a current budget for one order. It starts as the default budget in their profile, which the contest requires. An agent's order above it is refused until the agent changes the budget with a new tool, `set_budget`. The next order puts the default back.
+- The first refusal tells the agent to ask the user. It doesn't mention `set_budget`, because our model once retried at once when a refusal explained how.
+- A search with a price limit reminds the agent to set the budget too.
+- In Genie, one yes is still enough: the bill card shows how far over the budget it is, and Genie changes the budget when the user agrees. Code only lets Genie raise it after such a bill in an earlier message, because Gemma once raised it by itself.
+- A person pressing "Place order", or answering a client's popup, may go over it.
+
+**Why:** The hidden tests include budget traps. Until now we only told the agent that a bill was over the budget, and nothing stopped the order.
+
+**Trade-offs:** For other agents, code can prove that the budget was changed on purpose, not that the user asked for it. In Genie, "make it 300 instead" only takes effect once a bill above the old budget has been shown. One more tool gives models one more thing to get wrong. A budget can't be split between orders from several restaurants: it applies to each.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
-- **Default budget:** a preview says when the total is over it, but doesn't block the order. Search only applies a budget it is given.
 
 - **Web app routing:** React Router, which decision 9 doesn't mention. Search filters live in the address bar, so a search can be shared or reloaded.
 - **App hosting:** Google Cloud Run or Render.

@@ -11,6 +11,7 @@ class Profile(Base):
     __tablename__ = "profiles"
     __table_args__ = (
         CheckConstraint("default_budget_paise > 0", name="budget_positive"),
+        CheckConstraint("current_budget_paise > 0", name="current_budget_positive"),
         CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
         CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
         CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="both_coordinates"),
@@ -21,6 +22,8 @@ class Profile(Base):
     )
     diet: Mapped[Diet] = mapped_column(enum_type(Diet, "diet"))
     default_budget_paise: Mapped[int | None]
+    # What the user told an agent for their next order. It replaces the default until then.
+    current_budget_paise: Mapped[int | None]
     city: Mapped[str] = mapped_column(ForeignKey("cities.name"))
     address: Mapped[str | None]
     # The exact delivery point. NULL means use the city centre.

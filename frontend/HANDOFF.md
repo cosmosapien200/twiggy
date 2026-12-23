@@ -115,6 +115,7 @@ Every cart change returns all of the user's carts, so put the response straight 
 | `query` | Part of a dish or restaurant name |
 | `dish` | Part of a **dish** name. Unlike `query`, it ignores restaurant names, so "biryani" doesn't find a dessert shop called Biryani Express |
 | `cuisine` | Exact name, in any case: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian or Street Food in the current data |
+| `diet` | Only dishes that fit `nonveg` (everything), `eggetarian`, `veg` or `jain`. Without it, the profile's diet applies. If it is looser than the profile's, dishes outside the user's diet come back with an `unsafe_reason`, but never ones with their allergens |
 | `veg_only`, `jain_only` | `true` for vegetarian or Jain dishes only |
 | `avoid_allergens` | More allergens to avoid in this search. Repeat it for each one. The profile's always apply |
 | `min_rating` | The **restaurant's** rating, 0 to 5 |
@@ -264,7 +265,8 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   },
   "delivery_address": "Bengaluru",
   "eta_minutes": 26,
-  "over_default_budget": true,
+  "budget": 300,
+  "over_budget_by": 138.0,
   "is_large": false,
   "cheaper_coupons": []
 }
@@ -274,7 +276,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
 - **Coupons are off for now.** `cheaper_coupons` is always empty, and any `coupon_code` gets a 422. The web app hides them with `COUPONS_ENABLED` in `src/lib/offers.ts`. The next point applies when they are back.
 - Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. `cheaper_coupons` lists those that would lower this bill, cheapest first, with the new total. One with `works_once` can't be used on a second cart. No endpoint lists every coupon. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
-- `over_default_budget` is only a notice. It doesn't block the order.
+- `budget` is what the user last told an agent, or else their default budget. It can be null. `over_budget_by` is 0 within it. Here both are only a notice: pressing "Place order" still works. Agents are refused.
 - `is_large` means the total is above ₹2,000. AI agents must then ask the user twice. Pressing "Place order" here is enough.
 - `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
 - Placing empties that restaurant's cart, so refresh the list. The other carts and their bills aren't affected.

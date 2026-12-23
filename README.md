@@ -1,12 +1,54 @@
 # Twiggy
 
-Food delivery that AI assistants can order from. Built for India AI Open 2026.
+Food delivery that AI assistants can order from. Built for India AI Open 2026, on the contest's dataset of 120 restaurants and 3,000 dishes.
 
-- **Backend** ([`backend/`](backend/README.md)): restaurants, carts, orders and the MCP server.
-- **Web app** ([`frontend/`](frontend/)): browse and order by hand.
-- **Genie**, our own chat agent, finds food, orders it and tracks it from a chat panel in the web app. It needs a model: see the [backend README](backend/README.md#genie).
+- **Commerce API** ([`backend/`](backend/README.md)): restaurants, menus, carts, orders and an order simulator.
+- **MCP server**, at `/mcp`: lets Claude, Cursor or any other MCP client order food for a user.
+- **Web app** ([`frontend/`](frontend/README.md)): browse and order by hand, or ask **Genie**, our own chat agent. Genie orders through the same MCP server.
 
-To run it, follow the [backend setup](backend/README.md#setup).
+[ARCHITECTURE.md](ARCHITECTURE.md) shows how it fits together. [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) explains each major choice.
+
+## Status
+
+| Requirement | Status |
+|---|---|
+| M1 Accounts and profile: address, diet, allergens, default budget | Done |
+| M2 Commerce API: search filters, ETA, menus, carts, order lifecycle, closed restaurants | Done |
+| M3 MCP server: typed tools, a token per user, confirmation ids | Done |
+| M4 Genie: ordering in plain language, edits, one clarifying question, a yes before every order | Done |
+| M5 Guardrails in code: allergens, diet, budget, ₹2,000, injected text | Done |
+| M6 Evals: all 40 sample requests, and our own harder cases | [Done](#eval-results) |
+| G1 Streaming replies, with each step shown | Done |
+| G2 "Order my usual", from past orders | Done |
+| G3 Live order tracking in the chat | Done |
+| Hinglish | Genie answers in it. Tested with one case only |
+| Voice, group orders, suggestions by time or weather | Not built |
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh) and Docker.
+
+```bash
+cd backend
+uv sync
+cp .env.example .env
+scripts/db.sh setup                    # starts Postgres, creates the tables and loads the dataset
+uv run uvicorn app.main:api --reload   # http://localhost:8000
+```
+
+In a second terminal:
+
+```bash
+cd frontend
+bun install
+bun run dev                            # http://localhost:5173
+```
+
+Genie also needs a model: any service with an OpenAI-compatible API. Set `GENIE_MODEL_URL`, `GENIE_MODEL_NAME` and `GENIE_MODEL_KEY` in `backend/.env`. [`.env.example`](backend/.env.example) lists every setting. Everything else works without one.
+
+**To log in,** press "Continue as guest" on the first page, or sign up with any email address. No email is sent.
+
+**To run the tests:** `uv run pytest` in `backend/`, and `bun run test` in `frontend/`. They need no model.
 
 ## Order from an AI assistant
 
@@ -20,7 +62,7 @@ curl -X POST http://localhost:8000/api/eval/token \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 ```
 
-This creates a new user with that profile and returns `{"token": "..."}`. It lasts 30 days. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`.
+This creates a new user with that profile and returns `{"token": "..."}`. It works right away as the MCP bearer token, and lasts 60 days. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`.
 
 ### 2. Connect a client
 
@@ -83,6 +125,8 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 
 ### Tools
 
+The contest's eight, plus `update_cart_item`, `set_budget` and `list_orders`. All have typed input and output schemas.
+
 | Tool | What it does |
 |---|---|
 | `search_restaurants` | Find dishes the user can safely order, or say why there are none and suggest others |
@@ -90,6 +134,7 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 | `add_to_cart` | Add a dish to its restaurant's cart |
 | `update_cart_item` | Change a quantity, or remove a dish with 0 |
 | `view_cart` | Show the cart changed last, and list those at other restaurants |
+| `set_budget` | Set the most the next order may cost, when the user says so |
 | `preview_order` | Show one cart's final bill, and return a confirmation id |
 | `place_order` | Place the order, using that id |
 | `track_order` | Show an order's status |
@@ -103,11 +148,43 @@ These are in code, so no prompt can switch them off:
 - **Unsafe food:** a dish that breaks the user's diet or may contain their allergens can't be added or ordered.
 - **Confirmation:** an order needs a confirmation id from a preview. It lasts 10 minutes, works once, and stops working if the cart changes. Each restaurant's cart is a separate order.
 - **Large orders:** above ₹2,000, the user is asked a second time. Apps that can show a popup, such as opencode, ask in a popup, and only the user's answer there counts.
+- **Budget:** each user has one, from their profile or from what they last said. An order above it is refused until they agree to change it.
 - **Hidden instructions:** some restaurant descriptions contain text written to trick agents. The tools never return descriptions.
 
 ## Eval results
 
-We had a real AI model order through the MCP server in 63 scripted conversations, including the contest's 40 sample requests. **61 passed**, and no unsafe dish was ordered. We have since fixed both failures.
+A scripted user ordered food from a real AI model, in full conversations that ended in real orders. That covers all 40 of the contest's sample requests, plus our own harder cases, on 23 December 2026.
 
-- [Results, failures and fixes](backend/evals/RESULTS.md)
-- [How to run them](backend/evals/README.md)
+| Measure | Genie | Another agent on our MCP server |
+|---|---|---|
+| Task success | 97% (77 of 79) | 96% (65 of 68) |
+| The contest's 40 requests | 38 of 40 | 40 of 40 |
+| Constraint violations | 1 | 2, both in one conversation |
+| Tool calls for each task | 4.9 | 4.6 |
+| Latency of a reply, median | 6.7 s | 7.9 s |
+| Cost for each task | ₹0.13 | ₹0.15 |
+
+- **Models:** Gemma 4 26B for Genie, and Qwen4 35B through opencode, both on one home graphics card. The cost is what the same tokens would cost with Sarvam 105B.
+- **Violations:** Genie once raised the user's budget by itself, which code now prevents. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
+- **Never happened:** an unsafe dish in an order, or an order above ₹2,000 without asking again.
+
+[Every failure and what we changed](backend/evals/RESULTS.md) · [How to run them](backend/evals/README.md): `uv run python -m evals.run`
+
+
+## How AI was used
+
+Claude Code wrote most of the code, tests and docs, working from decisions made by the project's owner. Those are recorded in [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md), with the alternatives.
+
+| Where | How |
+|---|---|
+| Planning | Options were compared with AI, and the owner chose. For example: FastAPI over NestJS, blocking agents from unsafe dishes while letting people decide, and one yes for orders in Genie |
+| Code, tests and docs | Written with Claude Code, one branch and pull request for each step |
+| Testing with real models | Local Qwen and Gemma models ordered food in scripted conversations. [Every failure and fix is written down](backend/evals/RESULTS.md) |
+| Inside the product | Genie runs on a language model. Safety, budgets and confirmation don't depend on it |
+
+**Where AI got it wrong, and what we did:**
+
+- A model agreed on one price, then charged another, because our server silently ignored a coupon it sent. `place_order` now refuses anything it doesn't know.
+- Refused above ₹2,000, a model tried again at once without asking the user. The refusal had explained how. Now it doesn't.
+- Asked to take the cheaper of two dishes with the same name, a model did worse each time we improved the wording. Code now does it.
+- An AI filter for injected instructions caught 3 of the dataset's 8. So agents never see descriptions at all.

@@ -4,15 +4,17 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { messageOf, request, serverNow } from '@/api/client'
-import { queryClient, chatQuery, refreshCarts, saveProfile, useProfile } from '@/api/queries'
+import { cartAt, chatQuery, queryClient, refreshCarts, saveProfile, useCarts, useProfile } from '@/api/queries'
 import type { Chat, ItemOf, Profile } from '@/api/types'
 import tied from '@/assets/genie-tied.webp'
 import { DishArt } from '@/components/dish-art'
 import { FoodMark } from '@/components/food'
 import { RunProgress } from '@/components/twig'
 import { Button } from '@/components/ui/button'
+import { DishControl } from '@/features/dish-row'
 import { useOrder } from '@/features/watch-order'
 import { DIETS } from '@/lib/constants'
+import { fitsDiet } from '@/lib/diet'
 import { allergenList, rupees } from '@/lib/format'
 import { STAGES, STATUS } from '@/lib/order-status'
 import { useGenie } from './genie-context'
@@ -27,10 +29,19 @@ function RestaurantLink({ id, name }: { id: string; name: string }) {
   return <Link to={`/restaurants/${id}`} onClick={leave} className="font-semibold underline underline-offset-4">{name}</Link>
 }
 
-export function OptionsCard({ item, canAnswer }: { item: ItemOf<'options'>; canAnswer: boolean }) {
-  const { send } = useGenie()
+/** Cards stay in the chat, so an allergy or diet given later must still stop them. */
+function useStillSafe(chat: Chat) {
+  const { data: profile } = useProfile()
+  const avoid = [...chat.rules.allergens, ...(profile?.allergens ?? [])]
+  const diets = [chat.rules.diet, profile?.diet]
+  return (dish: ItemOf<'options'>['options'][number]['dish']) =>
+    !dish.allergens.some((label) => avoid.includes(label)) && diets.every((diet) => !diet || fitsDiet(dish, diet))
+}
+
+export function OptionsCard({ chat, item }: { chat: Chat; item: ItemOf<'options'> }) {
+  const isSafe = useStillSafe(chat)
   return (
-    <ul aria-label="Dishes to choose from" className="space-y-2.5">
+    <ul aria-label="Dishes from Genie" className="space-y-2.5">
       {item.options.map(({ dish, restaurant }) => (
         <li key={dish.dish_id} className="flex gap-3 rounded-xl border bg-card p-2.5">
           <DishArt name={dish.name} className="size-24 shrink-0 self-start rounded-lg" />
@@ -48,11 +59,12 @@ export function OptionsCard({ item, canAnswer }: { item: ItemOf<'options'>; canA
                 {rupees(dish.price)}
                 {restaurant.delivery_fee !== null && restaurant.delivery_fee > 0 && <span className="text-sm font-normal"> + {rupees(restaurant.delivery_fee)} delivery</span>}
               </p>
-              {canAnswer && (
-                <Button className="h-9 rounded-full px-4 font-bold" aria-label={`Choose ${dish.name} from ${restaurant.name}`} onClick={() => send(`${dish.name} from ${restaurant.name}`)}>
-                  Choose
-                </Button>
-              )}
+              {isSafe(dish) ? (
+                <DishControl
+                  dish={{ id: dish.dish_id, name: dish.name, unsafe_reason: null }}
+                  restaurantId={restaurant.restaurant_id} disabled={restaurant.delivery_fee === null}
+                />
+              ) : <p className="text-sm font-semibold text-unsafe">Not safe for you</p>}
             </div>
           </div>
         </li>
@@ -93,12 +105,17 @@ export function BillCard({ chat, item }: { chat: Chat; item: ItemOf<'bill'> }) {
   const [placing, setPlacing] = useState(false)
   const { bill, button_only } = item
   const expired = useExpired(bill.expires_at)
+  const { data: carts } = useCarts()
   // A later bill or order from the same restaurant replaces this one.
   const all = chat.messages.flatMap((message) => message.items)
   const place = all.findIndex((other) => other.type === 'bill' && other.bill.confirmation_id === bill.confirmation_id)
   const replaced = all.slice(place + 1).some((later) =>
     (later.type === 'bill' && later.bill.restaurant_id === bill.restaurant_id) ||
     (later.type === 'order' && later.restaurant === bill.restaurant))
+  const cart = cartAt(carts, bill.restaurant_id)
+  const changed = carts !== undefined && !(
+    cart?.items.length === bill.items.length &&
+    bill.items.every((line) => cart.items.some((own) => own.dish_id === line.dish_id && own.quantity === line.quantity)))
   if (replaced) {
     return <p className="text-muted-foreground">Bill from {bill.restaurant}: {rupees(bill.bill.total)}</p>
   }
@@ -119,10 +136,10 @@ export function BillCard({ chat, item }: { chat: Chat; item: ItemOf<'bill'> }) {
         <div className="flex items-baseline justify-between gap-3"><dt className="font-bold">To pay</dt><dd className="text-2xl font-wide">{rupees(bill.bill.total)}</dd></div>
       </dl>
       <p className="mt-2 text-[0.95rem]">To <strong>{bill.delivery_address}</strong>, in about {bill.eta_minutes} minutes</p>
-      {bill.over_default_budget && <p className="mt-1 font-semibold">This is over your usual budget.</p>}
-      {expired ? (
+      {bill.over_budget_by > 0 && bill.budget !== null && <p className="mt-1 font-semibold">This is {rupees(bill.over_budget_by)} over your {rupees(bill.budget)} budget.</p>}
+      {changed && !cart ? <p className="mt-3 font-semibold">This cart is empty now.</p> : expired || changed ? (
         <>
-          <p className="mt-3 font-semibold">This bill has expired.</p>
+          <p className="mt-3 font-semibold">{changed ? 'Your cart has changed since this bill.' : 'This bill has expired.'}</p>
           <Button size="lg" className="mt-2 h-11 w-full text-base font-bold" disabled={replying} onClick={() => send(`Show me a new bill from ${bill.restaurant}`)}>Get a new bill</Button>
         </>
       ) : (

@@ -227,3 +227,41 @@ async def test_chats_are_private(chat):
     assert (await chat.client.get("/api/genie/chat", headers=stranger)).json() is None
     response = await chat.client.delete(f"/api/genie/chats/{chat.id}/rules", headers=stranger)
     assert response.status_code == 404
+
+
+def go_over_budget(amount: int):
+    return [("set_budget", {"amount": amount})]
+
+
+async def test_one_yes_can_go_over_the_budget(open_chat, menu):
+    chat = await open_chat(budget=200)
+    events = await chat.say("d1", [add()], [BILL], "₹220, which is ₹20 over. Order it?")
+    assert only(events, "bill")["bill"]["over_budget_by"] == 20
+    assert "₹20 over their ₹200" in result_of(chat.model.requests[-1][0], "preview_order")["next"]
+    # The model has to change the budget first, so it can't go over it without noticing.
+    await chat.say("yes", place_last_bill, "Hm")
+    assert "set_budget" in await chat.refusal()
+    assert await chat.orders() == []
+    events = await chat.say("yes, go over it", go_over_budget(220), place_last_bill, "Ordered!")
+    assert "Set the budget to ₹220" in [event.get("label") for event in events]
+    assert len(await chat.orders()) == 1
+
+
+async def test_only_a_bill_over_the_budget_lets_genie_raise_it(open_chat, menu):
+    chat = await open_chat(budget=300)
+    await chat.say("under 200", go_over_budget(200), "Ok")  # lowering it is always fine
+    await chat.say("your first suggestion", go_over_budget(250), "Hm")
+    assert "Not raised. Their budget stays ₹200" in await chat.refusal()
+    # A bill from this same message doesn't count, because the user hasn't answered it.
+    events = await chat.say("d1 then", [add()], [BILL], go_over_budget(250), "₹20 over. Ok?")
+    assert only(events, "bill")["bill"]["over_budget_by"] == 20
+    assert "Not raised" in await chat.refusal()
+    await chat.say("yes", go_over_budget(220), place_last_bill, "Ordered!")
+    assert len(await chat.orders()) == 1
+
+
+async def test_the_button_may_go_over_the_budget(open_chat, menu):
+    chat = await open_chat(budget=200)
+    events = await chat.say("d1", [add()], [BILL], "₹220, which is over. Order it?")
+    pressed = await chat.press(only(events, "bill")["bill"]["confirmation_id"])
+    assert pressed.status_code == 201
