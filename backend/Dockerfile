@@ -14,6 +14,9 @@ COPY pyproject.toml alembic.ini ./
 COPY migrations migrations
 COPY app app
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Last, because it changes with every build.
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=$GIT_COMMIT
 USER twiggy
 EXPOSE 8000
 # Hosts such as Cloud Run and Render choose the port through PORT.
