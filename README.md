@@ -6,7 +6,7 @@ Food delivery that AI assistants can order from. Built for India AI Open 2026, o
 - **MCP server**, at `/mcp`: lets Claude, Cursor or any other MCP client order food for a user.
 - **Web app** ([`frontend/`](frontend/README.md)): browse and order by hand, or ask **Genie**, our own chat agent. Genie orders through the same MCP server.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) shows how it fits together. [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) explains each major choice.
+[ARCHITECTURE.md](ARCHITECTURE.md) shows how it fits together. [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) explains each major choice. [DEPLOYMENT.md](DEPLOYMENT.md) covers the live site.
 
 ## Status
 
@@ -44,7 +44,7 @@ bun install
 bun run dev                            # http://localhost:5173
 ```
 
-Genie also needs a model: any service with an OpenAI-compatible API. Set `GENIE_MODEL_URL`, `GENIE_MODEL_NAME` and `GENIE_MODEL_KEY` in `backend/.env`. [`.env.example`](backend/.env.example) lists every setting. Everything else works without one.
+Genie also needs a model: any service with an OpenAI-compatible API. Set `GENIE_MODEL_URL`, `GENIE_MODEL_NAME` and `GENIE_MODEL_KEY` in `backend/.env`. [`.env.example`](backend/.env.example) lists every setting. To use Neon and Sarvam instead, set [`PROD=true`](backend/README.md#local-or-live). Everything else works without one.
 
 **To log in,** press "Continue as guest" on the first page, or sign up with any email address. No email is sent.
 

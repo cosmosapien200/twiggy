@@ -47,7 +47,31 @@ The contest's dataset is in [`data/twiggy_genie_v1/`](../data/twiggy_genie_v1/RE
 - **Nothing is dropped.** The import stops on any field or value it doesn't recognise.
 - **To load it again**, run `uv run python -m seed.load --replace`. This also **deletes all carts and orders**.
 - **Delivery fees and offers** aren't in the dataset. Ours are at the top of `seed/load.py`. Delivery is free.
-- **For a hosted database**, set `DATABASE_URL` and run `uv run alembic upgrade head`, then `uv run python -m seed.load`.
+- **For a new Neon database**, see [Local or live](#local-or-live).
+
+### Local or live
+
+`PROD` in `.env` picks the database and Genie's model together:
+
+| | `PROD=false` (the default) | `PROD=true` |
+|---|---|---|
+| Database | `DATABASE_URL`, Postgres in Docker | `PROD_DATABASE_URL`, Neon |
+| Genie's model | `GENIE_MODEL_*`, a local one | Sarvam 105B, with `SARVAM_API_KEY` |
+
+With `PROD=true`, the app won't start if either of those two is missing. Restart it after changing `.env`.
+
+To set up a new Neon database, put its URL in `PROD_DATABASE_URL`, set `PROD=true`, and run:
+
+```bash
+uv run alembic upgrade head      # create the tables
+uv run python -m seed.load       # load the dataset
+```
+
+Run those two as the database's owner. The live site should use the `backend` role instead, which can change rows but not tables ([decision 34](../DESIGN_DECISIONS.md)). So `PROD_DATABASE_URL` is the owner's address on your computer, and `backend`'s on the hosting service.
+
+**`PROD=true` applies to every command except the tests**, which always use `TEST_DATABASE_URL`. So migrations, `seed.load --replace` and the evals would change the live database. Set it back to `false` when you're done.
+
+### Stand-in data
 
 There is also stand-in data in the same format, which the tests use. To load it instead:
 
@@ -95,7 +119,7 @@ Send the token as `Authorization: Bearer <token>`. Tokens last 30 days, or 60 fo
 
 ### Genie
 
-Genie needs a model with an OpenAI-compatible API. Set `GENIE_MODEL_URL` and `GENIE_MODEL_NAME` in `.env`, and `GENIE_MODEL_KEY` if it needs a key. Everything else works without one. The tests use a fake model.
+Genie needs a model with an OpenAI-compatible API. Set `GENIE_MODEL_URL` and `GENIE_MODEL_NAME` in `.env`, and `GENIE_MODEL_KEY` if it needs a key. With `PROD=true`, it uses Sarvam instead. Everything else works without one. The tests use a fake model.
 
 ### Tools for AI agents
 
@@ -112,6 +136,21 @@ curl -X POST http://localhost:8000/api/eval/token \
 ```
 
 It returns `{"token": "..."}`. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. Common names such as "peanuts", "milk" or "Bangalore" are understood. Unknown allergens and cities are rejected, never ignored.
+
+## Docker image
+
+The image holds the API and its migrations. It has no settings, passwords or dataset in it. From `backend/`:
+
+```bash
+docker build -t twiggy-backend .
+docker run --rm --network host --env-file .env twiggy-backend   # http://localhost:8000
+```
+
+`--network host` lets the container reach the local Postgres and model. On a hosting service, set `PROD=true`, `PROD_DATABASE_URL` and `SARVAM_API_KEY` as environment variables instead. The API listens on `PORT`, or 8000 if it isn't set.
+
+For the live setup and how to update it, see [DEPLOYMENT.md](../DEPLOYMENT.md).
+
+The image doesn't change the database when it starts. Set up Neon first, from a checkout: see [Local or live](#local-or-live).
 
 ## Everyday commands
 

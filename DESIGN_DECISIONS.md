@@ -25,6 +25,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - So nothing may query the database around the clock, including background jobs and uptime pings.
 - Storage is limited to 1 GB per project, which should be plenty for 3,000 dishes.
 - Local Postgres is faster, works offline and uses none of Neon's allowance, but it must run the same major Postgres version as Neon.
+- Update, 2026-12-23: the Neon project runs Postgres 18 and local Postgres is still 17. All backend tests pass on both.
 
 **Sources:** [Neon plans](https://neon.com/docs/introduction/plans), [Supabase pricing](https://supabase.com/pricing), checked 2026-12-21.
 
@@ -339,6 +340,42 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** The model decides whether the second message is a yes, as it does for the first. If the bill expires or the order changes in between, the user must say yes twice again.
 
+### 33. One switch for local or live
+**Date:** 2026-12-23
+
+**Decision:** `PROD` in `.env` picks the database and Genie's model together. `true` means Neon and Sarvam 105B, and `false`, the default, means local Postgres and the local model. All passwords and keys stay in `.env`.
+
+**Why:** Going live means changing one value instead of five, and the live site can't end up with half of the local settings. If the Neon URL or the Sarvam key is missing, the app refuses to start.
+
+**Trade-offs:** With `PROD=true` on a developer's computer, migrations, seeding and evals change the live database. Tests are safe, because they always use their own. Sarvam's address, model and thinking level are in `app/core/config.py`, so changing them needs a code change.
+
+### 34. The live backend can't change tables
+**Date:** 2026-12-24
+
+**Decision:** On Neon, the live site connects as `backend`, which can only read and change rows. Migrations and seeding use `twiggy_owner`, from the project owner's computer.
+
+**Why:** A bug or a leaked address can't drop, empty or alter tables, or reach Neon Auth's data. The role was made with SQL, because Neon gives every role made in its console admin rights that can't be taken away.
+
+**Trade-offs:** There are two addresses to look after. `backend` can still change and delete rows, including restaurants and dishes. Tables that `twiggy_owner` adds later are covered automatically.
+
+### 35. The backend runs on Northflank
+**Date:** 2026-12-24. Replaces the proposal to use Google Cloud Run or Render.
+
+**Decision:** Northflank runs the backend from a private Docker Hub image. [DEPLOYMENT.md](DEPLOYMENT.md) has the full setup.
+
+**Why:** The project owner chose it. The same image runs on any host, so moving later means copying four settings.
+
+**Trade-offs:** The image is built and pushed by hand, so merging to `main` doesn't update the live site.
+
+### 36. The website runs on Vercel
+**Date:** 2026-12-24
+
+**Decision:** Vercel's free plan serves the website and forwards `/api` to the backend on Northflank. It deploys from the `prod` branch only.
+
+**Why:** The website is only static files, so it needs no server or image of its own. Forwarding keeps everything on one address for the browser, so the backend needs no CORS setup.
+
+**Trade-offs:** Every API call takes one more step. Vercel ends forwarded requests after 120 seconds, so order tracking may pause for a few seconds while it reconnects.
+
 ## Suggested alternatives
 
 Ideas we considered and aren't using. They may be worth another look.
@@ -352,4 +389,3 @@ Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 - **Cancelling:** allowed until an order is out for delivery, 2 minutes after placing. Real apps are often stricter, but the simulator is so fast that users would rarely get the chance.
 
 - **Web app routing:** React Router, which decision 9 doesn't mention. Search filters live in the address bar, so a search can be shared or reloaded.
-- **App hosting:** Google Cloud Run or Render.
