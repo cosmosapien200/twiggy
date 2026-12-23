@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.genie.conftest import BILL, add, place_last_bill
+from tests.genie.conftest import BILL, add, place_last_bill, result_of
 from tests.helpers import make_dish, make_restaurant, new_user, save
 
 pytestmark = pytest.mark.usefixtures("fake_clock", "fees")
@@ -38,6 +38,8 @@ async def test_order_after_seeing_the_bill(chat):
     assert bill["bill"]["bill"]["total"] == 220
     assert bill["button_only"] is False
     assert await chat.orders() == []
+    seen = result_of(chat.model.requests[-1][0], "preview_order")["bill"]["total"]
+    assert str(seen) == "220"  # the model would repeat "220.0" to the user
 
     events = await chat.say("yes", place_last_bill, "Ordered!")
     order = only(events, "order")

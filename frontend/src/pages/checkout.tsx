@@ -229,7 +229,7 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
   const expired = useExpired(preview.expires_at)
   const unsafe = preview.items.filter((item) => item.warning !== null)
   return (
-    <div className="mt-6 grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="mt-6 grid gap-x-12 gap-y-8 roomy:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-8">
         {notice && <Notice live>{notice}</Notice>}
         <section aria-labelledby="deliver-to">
@@ -250,7 +250,7 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
         {COUPONS_ENABLED && <CouponForm checkout={checkout} />}
       </div>
 
-      <section aria-label="Bill" className="h-fit space-y-4 rounded-xl bg-turmeric-soft p-5 lg:sticky lg:top-22">
+      <section aria-label="Bill" className="h-fit space-y-4 rounded-xl bg-turmeric-soft p-5 roomy:sticky roomy:top-22">
         <BillSummary bill={preview.bill} />
         {preview.over_default_budget && (
           <p className="font-semibold">

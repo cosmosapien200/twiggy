@@ -1,5 +1,4 @@
 import { cn } from 'cn'
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -14,6 +13,7 @@ import { RunProgress } from '@/components/twig'
 import { Button } from '@/components/ui/button'
 import { useCartActions } from '@/features/cart-actions-context'
 import { OrderAgainButton } from '@/features/order-again'
+import { useOrder } from '@/features/watch-order'
 import { formatTime } from '@/lib/format'
 import { STAGES, STATUS } from '@/lib/order-status'
 import { Narrow } from './menu'
@@ -21,7 +21,7 @@ import { Narrow } from './menu'
 export function OrderPage() {
   const { id = '' } = useParams()
   const query = orderQuery(id)
-  const { data: order, error, isPending, refetch } = useQuery(query)
+  const { data: order, error, isPending, refetch } = useOrder(id)
   const { ask } = useCartActions()
   const [cancelling, setCancelling] = useState(false)
 
@@ -61,9 +61,9 @@ export function OrderPage() {
     <>
       <title>{`${status.short} · ${order.restaurant} · Twiggy`}</title>
       <div className="mx-auto max-w-[72rem] px-4 pt-5 sm:px-6">
-        <div className="grid gap-x-8 gap-y-5 overflow-hidden rounded-xl bg-turmeric lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-          <img src={order.status === 'DELIVERED' ? picnic : flying} alt="" width={1600} height={800} className={cn('h-44 w-full object-cover sm:h-64 lg:h-full lg:max-h-88', order.status === 'CANCELLED' && 'hidden')} />
-          <div className="p-5 lg:py-8 lg:pr-8">
+        <div className="grid gap-x-8 gap-y-5 overflow-hidden rounded-xl bg-turmeric roomy:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <img src={order.status === 'DELIVERED' ? picnic : flying} alt="" width={1600} height={800} className={cn('h-44 w-full object-cover sm:h-64 roomy:h-full roomy:max-h-88', order.status === 'CANCELLED' && 'hidden')} />
+          <div className="p-5 roomy:py-8 roomy:pr-8">
             <p className="font-semibold">{order.restaurant}</p>
             <div role="status">
               <h1 className="mt-1 text-4xl font-wide sm:text-5xl">{status.title}</h1>

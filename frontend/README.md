@@ -35,6 +35,7 @@ When deployed, the host must send `/api` to the backend, and every other unknown
 |---|---|
 | `src/api/` | The API client, generated types and queries |
 | `src/features/cart-actions.tsx` | Every cart change, including the unsafe food popup |
+| `src/features/genie/` | The chat panel, its cards, and the state of the chat |
 | `src/features/` | Pieces shared by several screens: restaurant cards, dish cards, filters, cart, profile fields |
 | `src/pages/` | One file per screen |
 | `src/assets/dishes/` | Pictures of dishes, see below |
@@ -51,8 +52,8 @@ The photos so far come from Wikimedia Commons and Openverse, under licences that
 
 - Change the cart only through `useCartActions`. It is the one place that shows the popup and sends `accept_warning`.
 - Red means unsafe food or an error. Don't use it for anything else.
-- Only the tracking screen polls.
-- Genie's chat panel can share the right-hand column with the cart (`CartAside`).
+- Nothing polls. `useOrder` follows an order through the server's stream.
+- Inside a page, use `roomy:` instead of `lg:`. It also counts the space Genie's panel takes.
 - There is one cart for each restaurant. `useCarts` returns them all, and `cartAt` picks one.
 
 TypeScript stays on version 5 for now, because `openapi-typescript` doesn't work with 7.

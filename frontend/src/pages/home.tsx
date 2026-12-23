@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { isFinished, ordersQuery, useDishTypes, useProfile } from '@/api/queries'
@@ -7,6 +8,8 @@ import { Hills } from '@/components/twig'
 import { Coupons } from '@/features/coupons'
 import { DishRail } from '@/features/dish-rail'
 import { useFilters } from '@/features/filters'
+import { AskGenie } from '@/features/genie/ask-genie'
+import { useGenie } from '@/features/genie/genie-context'
 import { LastOrder } from '@/features/order-again'
 import { RestaurantList } from '@/features/restaurant-list'
 import { COUPONS_ENABLED } from '@/lib/offers'
@@ -18,6 +21,7 @@ export function HomePage() {
   const { data: profile } = useProfile()
   const { data: dishTypes } = useDishTypes()
   const { data: orders } = useQuery(ordersQuery)
+  const { open } = useGenie()
   const lastOrder = orders?.find(({ status }) => status === 'DELIVERED')
   const current = orders?.find((order) => !isFinished(order))
   return (
@@ -26,7 +30,10 @@ export function HomePage() {
       <div className="relative isolate overflow-hidden bg-turmeric">
         <img
           src={hero} alt="" width={1600} height={800}
-          className="absolute -top-6 -right-24 -z-10 h-[calc(100%+3rem)] w-auto max-w-none [mask-image:linear-gradient(90deg,transparent_4%,#000_38%)] max-md:opacity-25 md:-right-56 lg:-right-10"
+          className={cn(
+            'absolute -top-6 -right-24 -z-10 h-[calc(100%+3rem)] w-auto max-w-none [mask-image:linear-gradient(90deg,transparent_4%,#000_38%)] max-md:opacity-25 md:-right-56 lg:-right-10',
+            open && 'lg:max-[84rem]:-right-24 lg:max-[84rem]:opacity-25', // the title needs the room
+          )}
         />
         <div className="mx-auto max-w-[80rem] px-4 pt-6 pb-12 sm:px-6 sm:pt-9 sm:pb-20">
           <h1 className="text-4xl font-wide sm:text-6xl">What should<br />Twiggy fetch?</h1>
@@ -41,6 +48,7 @@ export function HomePage() {
             <span className="shrink-0 font-bold text-turmeric">Track it</span>
           </Link>
         )}
+        <AskGenie />
         <DishRail />
         {lastOrder && <LastOrder order={lastOrder} />}
         {COUPONS_ENABLED && <Coupons dishTypes={dishTypes} orders={orders} />}
