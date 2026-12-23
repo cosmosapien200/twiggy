@@ -9,6 +9,7 @@ import { DishRail } from '@/features/dish-rail'
 import { useFilters } from '@/features/filters'
 import { LastOrder } from '@/features/order-again'
 import { RestaurantList } from '@/features/restaurant-list'
+import { COUPONS_ENABLED } from '@/lib/offers'
 import { DIETS } from '@/lib/constants'
 import { allergenList } from '@/lib/format'
 
@@ -42,7 +43,7 @@ export function HomePage() {
         )}
         <DishRail />
         {lastOrder && <LastOrder order={lastOrder} />}
-        <Coupons dishTypes={dishTypes} orders={orders} />
+        {COUPONS_ENABLED && <Coupons dishTypes={dishTypes} orders={orders} />}
         <RestaurantList filters={filters} title="Restaurants near you" />
       </div>
     </>

@@ -18,6 +18,10 @@ from app.pricing.models import (
     OfferScope,
 )
 
+# Off for now, see decision 26. While off, no coupon is listed or accepted. Automatic offers, which
+# need no code, aren't affected.
+COUPONS_ENABLED = False
+
 
 @dataclass(frozen=True)
 class Delivery:
@@ -78,11 +82,15 @@ async def load_automatic_offers(session: AsyncSession, now: datetime) -> list[Of
 
 
 async def load_coupons(session: AsyncSession, now: datetime) -> list[OfferRule]:
+    if not COUPONS_ENABLED:
+        return []
     offers = await session.scalars(select(Offer).where(Offer.code.is_not(None), *_is_running(now)))
     return await _with_limits(session, list(offers))
 
 
 async def find_coupon(session: AsyncSession, code: str, now: datetime) -> OfferRule:
+    if not COUPONS_ENABLED:
+        raise InvalidInputError("Coupons aren't available right now")
     offer = await session.scalar(
         select(Offer).where(Offer.code == code.strip().upper(), *_is_running(now))
     )

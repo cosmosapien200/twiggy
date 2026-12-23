@@ -130,6 +130,12 @@ def fake_clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
 
 
 @pytest.fixture
+def coupons_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Coupons are switched off in the app. This keeps their code tested until they come back."""
+    monkeypatch.setattr("app.pricing.service.COUPONS_ENABLED", True)
+
+
+@pytest.fixture
 async def fees(session: AsyncSession) -> None:
     """₹20 up to 2 km, ₹40 up to 10 km, and no delivery beyond that."""
     session.add_all(

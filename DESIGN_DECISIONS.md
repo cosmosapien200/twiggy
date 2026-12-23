@@ -261,6 +261,15 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** Food from two restaurants takes two bills and two confirmations. An agent could preview the wrong cart, so every preview names its restaurant. The ₹2,000 rule applies to each order, not to several placed together. Two bills could share a coupon that works once, so placing an order checks the offer again.
 
+### 26. Coupons are off for now
+**Date:** 2026-12-23. Pauses the coupon part of decision 8.
+
+**Decision:** No coupon is listed or accepted, on the web app or through the MCP server. The code, data and tests stay behind one switch in the backend and one in the web app. The MCP tools no longer mention coupons at all.
+
+**Why:** The contest doesn't mention coupons, so they earn nothing, but they add a risk. `preview_order` suggested one on 132 of 146 bills in our recorded test conversations. In 32 of 129 orders, the user said yes to one total, and the agent then made a cheaper bill with the coupon and ordered that. A strict test could say the final bill was never shown.
+
+**Trade-offs:** Users lose the discounts, and the app feels a little less like a real one. Bringing coupons back for agents means restoring their part of `preview_order`, not just turning the switch on.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.

@@ -8,7 +8,7 @@ What the web app looks like and why, what must not change, and what Genie adds n
 
 | Screen | What it shows |
 |---|---|
-| Home, `/` | A link to an order in progress, dish pictures, the last delivered order, coupons, and restaurants nearby |
+| Home, `/` | A link to an order in progress, dish pictures, the last delivered order, and restaurants nearby. Coupons are hidden for now, see decision 26 |
 | Results, `/search` | Restaurants for one dish picture or a search, nearest first, each with its best match and price |
 | Menu, `/restaurants/:id` | Dishes grouped by name, because menus list a dish in several sizes. Coming from "Dosa" lands on the dosas |
 | Cart, checkout, tracking, orders, profile, welcome | The same behaviour as the first version, in the new look |

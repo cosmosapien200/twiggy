@@ -71,7 +71,7 @@ export function CheckoutButton({ cart }: { cart: Cart }) {
         <span className="font-bold">Items total</span>
         <span className="text-xl font-bold tabular-nums">{rupees(cart.item_total)}</span>
       </div>
-      <p className="text-sm text-muted-foreground">Delivery and offers are added at checkout.</p>
+      <p className="text-sm text-muted-foreground">You'll see the full bill at checkout.</p>
       {closed && (
         <Notice live>
           {cart.restaurant.name} is closed right now. Your cart will still be here when it opens.

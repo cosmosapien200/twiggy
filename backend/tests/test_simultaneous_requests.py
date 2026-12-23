@@ -58,6 +58,7 @@ async def test_every_add_to_a_new_cart_counts(concurrent_client, dish):
     assert [item["quantity"] for item in cart["items"]] == [REQUESTS]
 
 
+@pytest.mark.usefixtures("coupons_on")
 async def test_a_single_use_coupon_works_on_one_of_many_carts(
     concurrent_client, committing_engine, dish
 ):

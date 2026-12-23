@@ -271,7 +271,7 @@ async def test_place_order_refuses_arguments_it_would_ignore(client, restaurant,
         await agent("place_order", confirmation_id=id_)
 
 
-# Past orders and coupons
+# Past orders, and no coupons
 
 
 async def order(agent, dish_id: str) -> str:
@@ -308,7 +308,7 @@ async def test_repeating_an_order_still_checks_the_profile(client, restaurant, o
             await agent("add_to_cart", dish_id=dish_id)
 
 
-async def test_an_agent_can_use_a_coupon_from_the_preview(client, session, restaurant, open_agent):
+async def test_agents_never_hear_about_coupons(client, session, restaurant, open_agent):
     coupon = Offer(
         code="SAVE50",
         title="₹50 off",
@@ -319,10 +319,8 @@ async def test_an_agent_can_use_a_coupon_from_the_preview(client, session, resta
     )
     await save(session, coupon)
     async with open_agent(await new_user(client)) as agent:
+        tools = (await agent.client.list_tools()).tools
+        assert "coupon" not in json.dumps([tool.model_dump(mode="json") for tool in tools]).lower()
         await agent("add_to_cart", dish_id="d1")
-        offered = (await agent("preview_order"))["cheaper_coupons"]
-        assert offered == [
-            {"code": "SAVE50", "title": "₹50 off", "total": 170, "works_once": False}
-        ]
-        shown = await agent("preview_order", coupon_code=offered[0]["code"])
-        assert (shown["bill"]["total"], shown["cheaper_coupons"]) == (170, [])
+        shown = await agent("preview_order")
+        assert (shown["bill"]["discount"], "cheaper_coupons" in shown) == (0, False)

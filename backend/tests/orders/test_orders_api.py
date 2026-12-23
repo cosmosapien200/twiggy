@@ -306,6 +306,16 @@ async def test_users_cannot_see_or_cancel_each_others_orders(client, user):
 # Offers
 
 
+async def test_while_coupons_are_off_none_is_listed_or_accepted(client, session, user):
+    await add_coupon(session)
+    shown = (await preview(client, user)).json()
+    assert (shown["bill"]["discount"], shown["cheaper_coupons"]) == (0, [])
+    refused = await preview(client, user, coupon_code="HALF")
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Coupons aren't available right now"
+
+
+@pytest.mark.usefixtures("coupons_on")
 async def test_coupon_is_applied_and_saved_with_the_order(client, session, user):
     await add_coupon(session)
     order = await confirm(client, user, coupon_code="half")
@@ -314,6 +324,7 @@ async def test_coupon_is_applied_and_saved_with_the_order(client, session, user)
     assert order["bill"]["offer"] == "50% off up to ₹100"
 
 
+@pytest.mark.usefixtures("coupons_on")
 @pytest.mark.parametrize(
     ("coupon", "status", "message"),
     [
@@ -334,6 +345,7 @@ async def test_coupon_that_does_not_apply_is_refused(
     assert message in response.json()["detail"]
 
 
+@pytest.mark.usefixtures("coupons_on")
 async def test_coupon_use_limit_ignores_cancelled_orders(client, session, restaurant, user):
     await add_coupon(session, max_uses_per_user=1)
     order = await confirm(client, user, coupon_code="HALF")
@@ -343,6 +355,7 @@ async def test_coupon_use_limit_ignores_cancelled_orders(client, session, restau
     assert (await preview(client, user, coupon_code="HALF")).status_code == 200
 
 
+@pytest.mark.usefixtures("coupons_on")
 async def test_two_bills_cannot_share_a_single_use_coupon(client, session, user):
     await add_coupon(session, max_uses_per_user=1)
     other = make_dish("d9")
@@ -361,6 +374,7 @@ async def test_two_bills_cannot_share_a_single_use_coupon(client, session, user)
     assert len(await orders_of(client, user)) == 1
 
 
+@pytest.mark.usefixtures("coupons_on")
 async def test_preview_lists_only_coupons_that_lower_the_bill(client, session, restaurant, user):
     flat = {"discount_type": "flat", "percent_off": None, "max_discount_paise": None}
     await add_coupon(session, max_uses_per_user=1)  # ₹100 off
