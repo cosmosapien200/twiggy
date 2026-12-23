@@ -1,9 +1,10 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 import app.models  # noqa: F401  (registers every table, so foreign keys resolve)
@@ -37,6 +38,22 @@ STATUS_CODES: dict[type[AppError], int] = {
     UnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
+# An easter egg for anyone who opens the backend's own address.
+TEAM_PICTURE = Path(__file__).parent / "static" / "team.webp"
+ROOT_PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy backend</title>
+<body style="font: 1.25rem system-ui; text-align: center; padding: 10vh 1rem">
+<p>Twiggy backend running here.....</p>
+<img src="/team.webp" width="470" height="360" style="max-width: 100%; height: auto"
+     alt="Frontend, Backend and Genie walk off, and Genie eats a plate of tokens">
+<p><strong>Smelly Cat..Smelllly Cat..whaaat aare they feding youuuu!!</strong></p>
+</body>
+</html>
+"""
+
 mcp_endpoint = McpEndpoint()
 
 
@@ -67,6 +84,22 @@ private.include_router(genie_router)
 async def health() -> dict[str, str]:
     """Doesn't touch the database, so uptime checks never wake Neon."""
     return {"status": "ok"}
+
+
+@api.get("/", include_in_schema=False)
+async def root() -> HTMLResponse:
+    return HTMLResponse(ROOT_PAGE)
+
+
+@api.get("/team.webp", include_in_schema=False)
+async def team_picture() -> FileResponse:
+    # Kept by browsers for a day, so that reloading doesn't download it again.
+    # The type is given because the Docker image can't tell it from the file's name.
+    return FileResponse(
+        TEAM_PICTURE,
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @api.exception_handler(AppError)
