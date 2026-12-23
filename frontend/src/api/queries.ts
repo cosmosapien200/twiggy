@@ -23,9 +23,10 @@ export const queryClient = new QueryClient({
 // One user's data must never be shown to the next.
 onSessionChange(() => queryClient.clear())
 
-export const cartQuery = queryOptions({
-  queryKey: ['cart'],
-  queryFn: ({ signal }) => request<Cart>('GET', '/cart', { signal }),
+/** One cart for each restaurant, the last changed first. */
+export const cartsQuery = queryOptions({
+  queryKey: ['carts'],
+  queryFn: ({ signal }) => request<Cart[]>('GET', '/carts', { signal }),
   staleTime: 5_000,
   refetchOnWindowFocus: true, // it may have changed in another tab
 })
@@ -62,7 +63,9 @@ export const orderQuery = (id: string) =>
     refetchOnWindowFocus: ({ state }) => !state.data || !isFinished(state.data),
   })
 
-export const useCart = () => useQuery(cartQuery)
+export const useCarts = () => useQuery(cartsQuery)
+export const cartAt = (carts: Cart[] | undefined, restaurantId: string | undefined) =>
+  carts?.find((cart) => cart.restaurant.id === restaurantId)
 export const useProfile = () => useQuery(profileQuery)
 
 export const menuQuery = (id: string) =>
@@ -88,12 +91,16 @@ export const useSearch = (params: string) =>
     placeholderData: keepPreviousData,
   })
 
-export async function setCart(cart: Cart) {
-  await queryClient.cancelQueries({ queryKey: cartQuery.queryKey }) // an older reply must not win
-  queryClient.setQueryData(cartQuery.queryKey, cart)
+export async function setCarts(carts: Cart[]) {
+  await queryClient.cancelQueries({ queryKey: cartsQuery.queryKey }) // an older reply must not win
+  queryClient.setQueryData(cartsQuery.queryKey, (shown) => {
+    // Keep the order on screen, or a cart would jump to the top while someone changes it.
+    const place = (cart: Cart) => shown?.findIndex(({ restaurant }) => restaurant.id === cart.restaurant.id) ?? -1
+    return carts.toSorted((a, b) => place(a) - place(b))
+  })
 }
 
-export const refreshCart = () => queryClient.fetchQuery({ ...cartQuery, staleTime: 0 })
+export const refreshCarts = () => queryClient.fetchQuery({ ...cartsQuery, staleTime: 0 })
 
 /** What is safe, the distances and the fees all depend on the profile. */
 export function saveProfile(profile: Profile) {

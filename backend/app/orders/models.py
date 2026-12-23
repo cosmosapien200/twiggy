@@ -29,6 +29,7 @@ class OrderPreview(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cart_id: Mapped[UUID] = mapped_column(ForeignKey("carts.id"))
     cart_version: Mapped[int]
     # Copied from the profile, so later address changes don't affect past orders.
     # Users without an address get just their city.

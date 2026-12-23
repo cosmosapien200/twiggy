@@ -194,7 +194,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Decision:** Home lists nearby restaurants, and dishes are added from a restaurant's menu. A row of round dish pictures, such as Dosa, leads to the nearest restaurants that sell that dish. The app sorts by distance; the API's own default stays rating.
 
-**Why:** A cart holds one restaurant, so a page of loose dishes from many places leads people into clearing their cart. This is also how the delivery apps people know work.
+**Why:** Each restaurant's dishes are ordered separately, so a page of loose dishes from many places would leave people with several small orders. (Until decision 25, it also made them clear their cart.) This is also how the delivery apps people know work.
 
 **Trade-offs:** The kinds of dish are a short list in the code (`DISH_TYPES`), so a new kind has to be added by hand. The list leaves out whatever can't be delivered to the user right now.
 
@@ -251,6 +251,15 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Why:** Local development is free and has no rate limits. We chose Sarvam because we consider it the best option for Hinglish speech, both in and out. It is also cheap to start: ₹100 of free credit, then prepaid top-ups from ₹100, which suits a budget of ₹200-300.
 
 **Trade-offs:** The local Qwen can't stay online until January 31, so the live demo depends on a hosted model. The two models may behave differently, so passing on Qwen doesn't mean passing on Sarvam. The model, address and key must be settings, not code. Sarvam 105B's introductory price ends with 2026, while the demo has to run until January 31. Its text-to-speech reads romanised Hindi badly, so spoken replies need their Hindi words in Devanagari.
+
+### 25. One cart per restaurant
+**Date:** 2026-12-23
+
+**Decision:** A user can have a cart at every restaurant. Each is checked out on its own, with its own bill, coupon, confirmation and order. Agents that don't name a restaurant get the cart that changed last.
+
+**Why:** Until now, a dish from a second restaurant was refused until the user cleared their cart. Delivery apps such as Zomato don't do that, and it made requests like "a dosa and a biryani" awkward for agents. The default for agents keeps `preview_order` working without arguments, which the contest's tests may rely on.
+
+**Trade-offs:** Food from two restaurants takes two bills and two confirmations. An agent could preview the wrong cart, so every preview names its restaurant. The ₹2,000 rule applies to each order, not to several placed together. Two bills could share a coupon that works once, so placing an order checks the offer again.
 
 ## Proposed
 

@@ -6,14 +6,15 @@ export type DishToAdd = Pick<Dish, 'id' | 'name' | 'unsafe_reason'>
 
 /** Each change resolves to whether the cart changed. Errors are shown, not thrown. */
 export interface CartActions {
-  add(dish: DishToAdd, restaurant: { id: string; name: string }): Promise<boolean>
+  add(dish: DishToAdd): Promise<boolean>
   setQuantity(item: Pick<CartItem, 'dish_id' | 'name'>, quantity: number): Promise<boolean>
   remove(item: Pick<CartItem, 'dish_id'>): Promise<boolean>
   confirmAgain(
     item: Pick<CartItem, 'dish_id' | 'name' | 'quantity'>,
     warning: string,
   ): Promise<boolean>
-  clear(): Promise<void>
+  /** Empty the cart at one restaurant. */
+  clear(restaurant: { id: string; name: string }): Promise<void>
   ask(question: Question): Promise<boolean>
 }
 

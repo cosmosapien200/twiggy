@@ -216,11 +216,13 @@ async def get_menu(ctx: Context, restaurant_id: CatalogId) -> AgentMenu:
 async def add_to_cart(ctx: Context, dish_id: CatalogId, quantity: Quantity = 1) -> AgentCart:
     """Add a dish, or more of one already in the cart. This doesn't order anything.
 
-    A dish that isn't safe for the user is always refused. A cart holds one restaurant at a time.
+    A dish that isn't safe for the user is always refused. Each restaurant has its own cart,
+    and each cart is a separate order.
     """
     async with _user_session(ctx) as (session, user_id):
         data = AddItemInput(dish_id=dish_id, quantity=quantity)
-        return AgentCart.of(await cart.add_item(session, user_id, data))
+        changed = await cart.add_item(session, user_id, data)
+        return AgentCart.of(changed, await cart.get_carts(session, user_id))
 
 
 async def update_cart_item(
@@ -236,28 +238,43 @@ async def update_cart_item(
     """
     async with _user_session(ctx) as (session, user_id):
         if quantity == 0:
-            return AgentCart.of(await cart.remove_item(session, user_id, dish_id))
-        data = ChangeQuantityInput(quantity=quantity)
-        return AgentCart.of(await cart.change_quantity(session, user_id, dish_id, data))
+            changed = await cart.remove_item(session, user_id, dish_id)
+        else:
+            data = ChangeQuantityInput(quantity=quantity)
+            changed = await cart.change_quantity(session, user_id, dish_id, data)
+        return AgentCart.of(changed, await cart.get_carts(session, user_id))
 
 
 async def view_cart(ctx: Context) -> AgentCart:
-    """Show what is in the cart now."""
+    """Show the cart changed last, and list the user's carts at other restaurants."""
     async with _user_session(ctx) as (session, user_id):
-        return AgentCart.of(await cart.get_cart(session, user_id))
+        carts = await cart.get_carts(session, user_id)
+        return AgentCart.of(carts[0] if carts else None, carts)
 
 
-async def preview_order(ctx: Context, coupon_code: CouponCode | None = None) -> AgentPreview:
-    """Get the final bill and a confirmation id. This doesn't order anything.
+async def preview_order(
+    ctx: Context,
+    coupon_code: CouponCode | None = None,
+    restaurant_id: Annotated[
+        CatalogId | None,
+        Field(description="Whose cart to preview. Leave out for the cart changed last"),
+    ] = None,
+) -> AgentPreview:
+    """Get the final bill for one restaurant's cart, and a confirmation id. This orders nothing.
+
+    With carts at several restaurants, preview each one: they are separate orders, each with its
+    own bill, which the user must see and agree to.
 
     Show the user the items, total, address and delivery time, then wait for a clear yes. The id
     lasts 10 minutes, works once, and stops working if the cart changes.
     If they asked for another address, say that you can't deliver there: orders only go to
     delivery_address, and they can change it in their Twiggy profile.
-    Mention the first of cheaper_coupons, if any. To use one, preview again with its code.
+    Mention the first of cheaper_coupons, if any. To use one, preview again with its code. One that
+    works_once can lower only one order, so never offer it for two.
     """
     async with _user_session(ctx) as (session, user_id):
-        return AgentPreview.of(await orders.preview_order(session, user_id, coupon_code))
+        preview = await orders.preview_order(session, user_id, coupon_code, restaurant_id)
+        return AgentPreview.of(preview)
 
 
 class SecondYes(BaseModel):

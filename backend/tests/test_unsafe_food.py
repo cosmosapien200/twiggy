@@ -43,15 +43,16 @@ async def user_id(client, user) -> UUID:
 
 async def add(client, user, dish, accept_warning=None):
     body = {"dish_id": dish.id, "accept_warning": accept_warning}
-    return await client.post("/api/cart/items", json=body, headers=user)
+    return await client.post("/api/carts/items", json=body, headers=user)
 
 
 async def change(client, user, dish, **body):
-    return await client.put(f"/api/cart/items/{dish.id}", json=body, headers=user)
+    return await client.put(f"/api/carts/items/{dish.id}", json=body, headers=user)
 
 
 async def read_cart(client, user) -> list[dict]:
-    return (await client.get("/api/cart", headers=user)).json()["items"]
+    carts = (await client.get("/api/carts", headers=user)).json()
+    return [item for cart in carts for item in cart["items"]]
 
 
 async def preview(client, user):

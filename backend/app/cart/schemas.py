@@ -41,6 +41,8 @@ class CartRestaurant(BaseModel):
 
 
 class CartOutput(BaseModel):
-    restaurant: CartRestaurant | None  # null when the cart is empty
+    """What a user has picked from one restaurant."""
+
+    restaurant: CartRestaurant
     items: list[CartItemOutput]
     item_total: float  # rupees, before delivery and offers

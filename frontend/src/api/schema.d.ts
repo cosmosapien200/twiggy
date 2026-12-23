@@ -201,25 +201,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cart": {
+    "/api/carts": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Read Cart */
-        get: operations["read_cart_api_cart_get"];
+        /**
+         * List Carts
+         * @description One cart for each restaurant the user has picked dishes from, the last changed first.
+         */
+        get: operations["list_carts_api_carts_get"];
         put?: never;
         post?: never;
-        /** Clear Cart */
-        delete: operations["clear_cart_api_cart_delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/cart/items": {
+    "/api/carts/{restaurant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Clear Cart */
+        delete: operations["clear_cart_api_carts__restaurant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/carts/items": {
         parameters: {
             query?: never;
             header?: never;
@@ -230,18 +249,18 @@ export interface paths {
         put?: never;
         /**
          * Add Item
-         * @description Add a dish, or more of one that is already in the cart.
+         * @description Add a dish to its restaurant's cart, or more of one that is already there.
          *
          *     An unsafe dish is refused with a warning. If the user accepts it, send it in accept_warning.
          */
-        post: operations["add_item_api_cart_items_post"];
+        post: operations["add_item_api_carts_items_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/cart/items/{dish_id}": {
+    "/api/carts/items/{dish_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -250,10 +269,10 @@ export interface paths {
         };
         get?: never;
         /** Change Quantity */
-        put: operations["change_quantity_api_cart_items__dish_id__put"];
+        put: operations["change_quantity_api_carts_items__dish_id__put"];
         post?: never;
         /** Remove Item */
-        delete: operations["remove_item_api_cart_items__dish_id__delete"];
+        delete: operations["remove_item_api_carts_items__dish_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -270,7 +289,7 @@ export interface paths {
         put?: never;
         /**
          * Preview Order
-         * @description Show the final bill and get the confirmation id needed to place the order.
+         * @description Show the final bill for one restaurant's cart, and get the confirmation id to order it.
          */
         post: operations["preview_order_api_orders_preview_post"];
         delete?: never;
@@ -392,9 +411,12 @@ export interface components {
             /** Needs Confirmation */
             needs_confirmation: boolean;
         };
-        /** CartOutput */
+        /**
+         * CartOutput
+         * @description What a user has picked from one restaurant.
+         */
         CartOutput: {
-            restaurant: components["schemas"]["CartRestaurant"] | null;
+            restaurant: components["schemas"]["CartRestaurant"];
             /** Items */
             items: components["schemas"]["CartItemOutput"][];
             /** Item Total */
@@ -427,6 +449,8 @@ export interface components {
             title: string;
             /** Total */
             total: number;
+            /** Works Once */
+            works_once: boolean;
         };
         /**
          * Diet
@@ -613,6 +637,8 @@ export interface components {
         };
         /** PreviewInput */
         PreviewInput: {
+            /** Restaurant Id */
+            restaurant_id?: string | null;
             /** Coupon Code */
             coupon_code?: string | null;
         };
@@ -630,6 +656,8 @@ export interface components {
             expires_at: string;
             /** Restaurant */
             restaurant: string;
+            /** Restaurant Id */
+            restaurant_id: string;
             /** Items */
             items: components["schemas"]["OrderLine"][];
             bill: components["schemas"]["BillOutput"];
@@ -1141,7 +1169,7 @@ export interface operations {
             };
         };
     };
-    read_cart_api_cart_get: {
+    list_carts_api_carts_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1156,16 +1184,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CartOutput"];
+                    "application/json": components["schemas"]["CartOutput"][];
                 };
             };
         };
     };
-    clear_cart_api_cart_delete: {
+    clear_cart_api_carts__restaurant_id__delete: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                restaurant_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1176,12 +1206,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CartOutput"];
+                    "application/json": components["schemas"]["CartOutput"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
-    add_item_api_cart_items_post: {
+    add_item_api_carts_items_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1200,7 +1239,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CartOutput"];
+                    "application/json": components["schemas"]["CartOutput"][];
                 };
             };
             /** @description Validation Error */
@@ -1214,7 +1253,7 @@ export interface operations {
             };
         };
     };
-    change_quantity_api_cart_items__dish_id__put: {
+    change_quantity_api_carts_items__dish_id__put: {
         parameters: {
             query?: never;
             header?: never;
@@ -1235,7 +1274,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CartOutput"];
+                    "application/json": components["schemas"]["CartOutput"][];
                 };
             };
             /** @description Validation Error */
@@ -1249,7 +1288,7 @@ export interface operations {
             };
         };
     };
-    remove_item_api_cart_items__dish_id__delete: {
+    remove_item_api_carts_items__dish_id__delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -1266,7 +1305,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CartOutput"];
+                    "application/json": components["schemas"]["CartOutput"][];
                 };
             };
             /** @description Validation Error */

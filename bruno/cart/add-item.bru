@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/api/cart/items
+  url: {{baseUrl}}/api/carts/items
   body: json
   auth: bearer
 }
@@ -22,9 +22,9 @@ body:json {
 }
 
 docs {
-  Private. Adds a dish, or more of one already in the cart.
+  Private. Adds a dish to its restaurant's cart, or more of one already there.
   Uses the dishId saved by "Search restaurants" - run search first.
-  quantity must be 1-20. The cart holds one restaurant at a time.
+  quantity must be 1-20. Returns all the user's carts.
   An unsafe dish returns 422 with a warning. To add it anyway, send the same body
   with "accept_warning" set to exactly that warning.
 }

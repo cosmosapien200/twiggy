@@ -83,7 +83,7 @@ async def test_unexpected_errors_are_not_shown_to_agents(client, open_agent, mon
     async def fail(*args):
         raise RuntimeError("password=hunter2")
 
-    monkeypatch.setattr("app.mcp.tools.cart.get_cart", fail)
+    monkeypatch.setattr("app.mcp.tools.cart.get_carts", fail)
     async with open_agent(await new_user(client)) as agent:
         result = await agent.client.call_tool("view_cart", {})
     assert result.is_error

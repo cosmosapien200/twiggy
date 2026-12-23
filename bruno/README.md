@@ -41,7 +41,7 @@ Once one of them has run, `token` is set and every private request works.
 4. **Profile** - get, then replace.
 5. **Search > Search restaurants** - saves `restaurantId` and `dishId`.
 6. **Search > Get menu** - uses `restaurantId`.
-7. **Cart > Add item** - uses `dishId`.
+7. **Cart > Add item** - uses `dishId`. Each restaurant has its own cart.
 8. **Cart** - get, change quantity, remove item, clear.
 9. **Cart > Add item** again - an empty cart can't be previewed.
 10. **Orders > Preview order** - saves `confirmationId`.
@@ -58,7 +58,7 @@ instead, so it logs out before reaching the private requests.
 | ---------------- | ---------------------------------- | ----------------------------- |
 | `baseUrl`        | environment (`http://localhost:8000`) | every request             |
 | `token`          | set by signup/login/guest/eval     | all private requests          |
-| `restaurantId`   | captured from search               | get menu                      |
+| `restaurantId`   | captured from search               | get menu, clear cart          |
 | `dishId`         | captured from search               | cart add/change/remove        |
 | `confirmationId` | captured from order preview        | place order                   |
 | `orderId`        | captured from place/list orders    | track/cancel                  |

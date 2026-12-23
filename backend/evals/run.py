@@ -133,7 +133,7 @@ def _talk(case: dict, work: Path, model: str | None) -> dict:
     token = httpx.post(_url("/api/eval/token"), json=profile).raise_for_status().json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
     for item in case.get("web_cart", []):  # added by the user in the web app
-        httpx.post(_url("/api/cart/items"), json=item, headers=headers).raise_for_status()
+        httpx.post(_url("/api/carts/items"), json=item, headers=headers).raise_for_status()
 
     calls = work / "calls.jsonl"
     calls.write_text("")

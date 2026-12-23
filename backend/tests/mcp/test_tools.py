@@ -42,7 +42,7 @@ async def test_agents_cant_order_what_the_user_accepted_in_the_web_app(
 ):
     user = await new_user(client, allergens=["peanut"])
     body = {"dish_id": "d2", "accept_warning": "It contains peanut"}
-    assert (await client.post("/api/cart/items", headers=user, json=body)).status_code == 200
+    assert (await client.post("/api/carts/items", headers=user, json=body)).status_code == 200
     shown = (await client.post("/api/orders/preview", headers=user, json={})).json()
     async with open_agent(user) as agent:
         assert (await agent("view_cart"))["items"][0]["unsafe_reason"] == "It contains peanut"
@@ -161,6 +161,39 @@ async def test_swapping_a_dish(client, restaurant, open_agent):
         assert [item["dish_id"] for item in cart["items"]] == ["d3"]
         with pytest.raises(Refused, match="isn't in your cart"):
             await agent("update_cart_item", dish_id="d1", quantity=0)
+
+
+async def test_carts_at_two_restaurants(client, session, fees, open_agent, fake_clock):
+    await save(
+        session,
+        make_restaurant("r1", dishes=[make_dish("d1")]),
+        make_restaurant("r2", dishes=[make_dish("d2")]),
+    )
+    async with open_agent(await new_user(client)) as agent:
+        await agent("add_to_cart", dish_id="d1", quantity=2)
+        fake_clock.advance(minutes=1)
+        cart = await agent("add_to_cart", dish_id="d2")
+        assert cart["restaurant_id"] == "r2"
+        assert [(o["restaurant_id"], o["items"]) for o in cart["other_carts"]] == [
+            ("r1", ["2 x Dish d1"])
+        ]
+        assert await agent("view_cart") == cart
+
+        # The contest's tests call this with no arguments.
+        latest = await agent("preview_order")
+        first = await agent("preview_order", restaurant_id="r1")
+        assert (latest["restaurant_id"], first["restaurant_id"]) == ("r2", "r1")
+        await agent("place_order", confirmation_id=latest["confirmation_id"])
+        cart = await agent("view_cart")
+        assert (cart["restaurant_id"], cart["other_carts"]) == ("r1", [])
+        await agent("place_order", confirmation_id=first["confirmation_id"])
+
+        # Removing a restaurant's last dish shows that cart as empty, not another one.
+        await agent("add_to_cart", dish_id="d1")
+        await agent("add_to_cart", dish_id="d2")
+        cart = await agent("update_cart_item", dish_id="d2", quantity=0)
+        assert (cart["restaurant_id"], cart["items"]) == ("r2", [])
+        assert [other["restaurant_id"] for other in cart["other_carts"]] == ["r1"]
 
 
 @pytest.mark.parametrize("quantity", [-1, 21])
@@ -288,6 +321,8 @@ async def test_an_agent_can_use_a_coupon_from_the_preview(client, session, resta
     async with open_agent(await new_user(client)) as agent:
         await agent("add_to_cart", dish_id="d1")
         offered = (await agent("preview_order"))["cheaper_coupons"]
-        assert offered == [{"code": "SAVE50", "title": "₹50 off", "total": 170}]
+        assert offered == [
+            {"code": "SAVE50", "title": "₹50 off", "total": 170, "works_once": False}
+        ]
         shown = await agent("preview_order", coupon_code=offered[0]["code"])
         assert (shown["bill"]["total"], shown["cheaper_coupons"]) == (170, [])

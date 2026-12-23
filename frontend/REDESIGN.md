@@ -15,6 +15,8 @@ What the web app looks like and why, what must not change, and what Genie adds n
 
 The header has the address, search, orders, profile and cart. Phones have tabs at the bottom, and a bar that leads to the cart.
 
+Each restaurant has its own cart. The cart page lists the restaurants in a side panel, or a row on phones, and shows one cart at a time. A menu shows only its own restaurant's cart beside it.
+
 **Left out because nothing is behind them:** favourites, rating an order, and help.
 
 ## Rules
@@ -24,7 +26,7 @@ The header has the address, search, orders, profile and cart. Phones have tabs a
 - "Allergens not confirmed" never looks like "no allergens".
 - Continuing as a guest stays the most prominent way in, because reviewers must get in without an account.
 - Never offer a shortcut to an empty page. Dish pictures come from the API, and `BIRYANI20` is hidden where nobody sells biryani.
-- "Order again" adds dishes through `useCartActions`, so it asks about unsafe food and about replacing a cart.
+- "Order again" adds dishes through `useCartActions`, so it asks about unsafe food.
 - Totals, fees and discounts are shown as the API sends them.
 - Everything works with a keyboard, has visible focus and readable contrast, and respects reduced motion.
 

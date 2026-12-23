@@ -3,8 +3,8 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ApiError, messageOf, request } from '@/api/client'
-import { refreshCart, saveProfile, useProfile, userQuery } from '@/api/queries'
-import type { Profile } from '@/api/types'
+import { cartAt, refreshCarts, saveProfile, useProfile, userQuery } from '@/api/queries'
+import type { Cart, Profile } from '@/api/types'
 import { ErrorState, Loading, Notice, PageTitle } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import {
@@ -56,10 +56,11 @@ function ProfileForm({ profile }: { profile: Profile }) {
       saveProfile(saved)
       setDraft(toDraft(saved))
       toast.success('Profile saved')
-      const cart = await refreshCart().catch(() => null)
-      const pending = cart?.items.filter((item) => item.needs_confirmation).length ?? 0
-      setToConfirm(pending)
-      if (params.get('next') === '/checkout' && pending === 0) void navigate('/checkout')
+      const carts = await refreshCarts().catch(() => [])
+      const toConfirmIn = (cart?: Cart) => cart?.items.filter((item) => item.needs_confirmation).length ?? 0
+      setToConfirm(carts.reduce((count, cart) => count + toConfirmIn(cart), 0))
+      const next = params.get('next')?.match(/^\/checkout\/(\w+)$/)
+      if (next && toConfirmIn(cartAt(carts, next[1])) === 0) void navigate(next[0])
     } catch (problem) {
       setErrors(problem instanceof ApiError ? problem.fields : {})
       setFailure(messageOf(problem))
@@ -86,8 +87,8 @@ function ProfileForm({ profile }: { profile: Profile }) {
         {failure && <Notice tone="danger" live>{failure}</Notice>}
         {toConfirm > 0 && (
           <Notice tone="danger" live>
-            {plural(toConfirm, 'dish', 'dishes')} in your cart {toConfirm === 1 ? "isn't" : "aren't"} safe with these changes.{' '}
-            <Link to="/cart" className="font-bold underline underline-offset-4">Review your cart</Link>
+            {plural(toConfirm, 'dish', 'dishes')} in your carts {toConfirm === 1 ? "isn't" : "aren't"} safe with these changes.{' '}
+            <Link to="/cart" className="font-bold underline underline-offset-4">Review your carts</Link>
           </Notice>
         )}
         <Button type="submit" size="lg" className="h-12 px-8 text-base font-bold" disabled={saving}>

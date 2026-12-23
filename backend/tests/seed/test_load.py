@@ -103,8 +103,8 @@ async def test_contest_ids_and_profiles_work_through_the_api(client, session, fa
     menu = (await client.get("/api/restaurants/R001/menu", headers=user)).json()
     assert menu["restaurant"]["id"] == "R001"
     assert len(menu["dishes"]) == 25
-    cart = await client.post("/api/cart/items", json={"dish_id": "D0001"}, headers=user)
-    assert [item["dish_id"] for item in cart.json()["items"]] == ["D0001"]
+    cart = await client.post("/api/carts/items", json={"dish_id": "D0001"}, headers=user)
+    assert [item["dish_id"] for item in cart.json()[0]["items"]] == ["D0001"]
     bill = (await client.post("/api/orders/preview", json={}, headers=user)).json()["bill"]
     assert bill["total"] == 343  # just the dish's price in the dataset
 

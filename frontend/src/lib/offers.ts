@@ -11,7 +11,7 @@ export type CouponCode = (typeof COUPONS)[number]['code']
 
 /** Worth trying on this cart. Whether it really works is up to checkout. */
 export function couponsToTry(cart: Cart | undefined) {
-  if (!cart?.restaurant) return []
+  if (!cart) return []
   const total = cart.item_total
   return COUPONS.filter(({ code }) => {
     if (code === 'TWIGGY50') return total >= 149

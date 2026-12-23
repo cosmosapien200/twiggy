@@ -53,5 +53,6 @@ The photos so far come from Wikimedia Commons and Openverse, under licences that
 - Red means unsafe food or an error. Don't use it for anything else.
 - Only the tracking screen polls.
 - Genie's chat panel can share the right-hand column with the cart (`CartAside`).
+- There is one cart for each restaurant. `useCarts` returns them all, and `cartAt` picks one.
 
 TypeScript stays on version 5 for now, because `openapi-typescript` doesn't work with 7.

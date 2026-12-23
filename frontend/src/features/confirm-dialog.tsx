@@ -7,8 +7,7 @@ import {
 
 export type Question =
   | { kind: 'unsafe'; dishName: string; warning: string; inCart: boolean }
-  | { kind: 'replace'; from: string; to: string }
-  | { kind: 'clear' }
+  | { kind: 'clear'; restaurant: string }
   | { kind: 'cancel-order' }
 
 function wording(question: Question) {
@@ -20,17 +19,10 @@ function wording(question: Question) {
         yes: question.inCart ? 'Keep anyway' : 'Add anyway',
         no: 'Cancel',
       }
-    case 'replace':
-      return {
-        title: `Clear your cart from ${question.from} and start a new one?`,
-        body: `You can order from one restaurant at a time. Your new cart will be from ${question.to}.`,
-        yes: 'Start new cart',
-        no: 'Keep my cart',
-      }
     case 'clear':
       return {
-        title: 'Clear your cart?',
-        body: 'This removes every dish in it.',
+        title: `Clear your cart from ${question.restaurant}?`,
+        body: 'This removes every dish in it. Your other carts stay.',
         yes: 'Clear cart',
         no: 'Keep my cart',
       }

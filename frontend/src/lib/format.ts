@@ -20,5 +20,7 @@ export const plural = (count: number, one: string, many = `${one}s`) =>
 export const allergenList = (allergens: Allergen[]) =>
   allergens.map((allergen) => ALLERGENS[allergen].toLowerCase()).join(', ')
 
-export const countItems = (cart: Cart | undefined) =>
-  cart?.items.reduce((count, item) => count + item.quantity, 0) ?? 0
+const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0)
+export const countItems = (carts: Cart[] | undefined = []) =>
+  sum(carts.flatMap((cart) => cart.items.map((item) => item.quantity)))
+export const totalOf = (carts: Cart[]) => sum(carts.map((cart) => cart.item_total))

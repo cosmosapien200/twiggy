@@ -24,7 +24,7 @@ React, Vite, TypeScript, Tailwind, shadcn/ui and TanStack Query, with Bun for pa
 
 Start the backend by following [backend/README.md](../backend/README.md). It runs at `http://localhost:8000`, and every path starts with `/api`.
 
-**The backend has no CORS setup**, so the browser blocks direct calls from another port. Call relative paths such as `/api/cart`, and proxy them in `vite.config.ts`:
+**The backend has no CORS setup**, so the browser blocks direct calls from another port. Call relative paths such as `/api/carts`, and proxy them in `vite.config.ts`:
 
 ```ts
 server: { proxy: { '/api': 'http://localhost:8000' } }
@@ -62,19 +62,19 @@ All need a token except those marked public.
 | `GET /api/restaurants` | Query parameters, see [Search](#search) | Dishes grouped by restaurant |
 | `GET /api/restaurants/dish-types` | | Kinds of dish the user can order now, each with `name` and how many `restaurants` sell it |
 | `GET /api/restaurants/{restaurant_id}/menu` | | `restaurant` and all its available `dishes` |
-| `GET /api/cart` | | Cart |
-| `DELETE /api/cart` | | Empty cart |
-| `POST /api/cart/items` | `dish_id`, `quantity` (default 1), `accept_warning` (optional) | Cart |
-| `PUT /api/cart/items/{dish_id}` | `quantity`, `accept_warning` (optional) | Cart |
-| `DELETE /api/cart/items/{dish_id}` | | Cart |
-| `POST /api/orders/preview` | `{}` or `{ "coupon_code" }` | Preview with `confirmation_id` |
+| `GET /api/carts` | | List of carts |
+| `DELETE /api/carts/{restaurant_id}` | | List of carts |
+| `POST /api/carts/items` | `dish_id`, `quantity` (default 1), `accept_warning` (optional) | List of carts |
+| `PUT /api/carts/items/{dish_id}` | `quantity`, `accept_warning` (optional) | List of carts |
+| `DELETE /api/carts/items/{dish_id}` | | List of carts |
+| `POST /api/orders/preview` | `restaurant_id`, `coupon_code` (both optional) | Preview with `confirmation_id` |
 | `POST /api/orders` | `confirmation_id` | 201, order |
 | `GET /api/orders` | | Latest 20 orders, newest first |
 | `GET /api/orders/{order_id}` | | Order |
 | `POST /api/orders/{order_id}/cancel` | | Order |
 | `GET /api/health` (public) | | `{ "status": "ok" }` |
 
-Every cart change returns the whole new cart, so put the response straight into the query cache instead of fetching again.
+Every cart change returns all of the user's carts, so put the response straight into the query cache instead of fetching again.
 
 ## Conventions
 
@@ -186,7 +186,9 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 - These can be null: `description`, `area`, `price_band`, `open_hours`, `rating`, `spice_level` and `delivery_fee`. A null `delivery_fee` means the restaurant is too far to deliver, which only a menu can show.
 - If a restaurant is closed, dishes can still be added, but not ordered: say so on the menu, and disable checkout in the cart. If it is too far away, disable "Add".
 
-## Cart
+## Carts
+
+A user has one cart for each restaurant they picked dishes from. Each is ordered separately. `GET /api/carts` returns a list of these, the last changed first:
 
 ```json
 {
@@ -206,11 +208,12 @@ Leave empty filters out: an empty `query` is an error. Wait for a pause in typin
 }
 ```
 
-- `restaurant` is null when the cart is empty.
+- A cart with nothing in it isn't in the list, so a user with no dishes gets `[]`.
 - `item_total` leaves out delivery and offers. Only the preview has the final bill.
 - `POST` **adds** to the quantity already there. `PUT` **sets** it. To remove a dish, use `DELETE`, because 0 is refused.
 - At most 20 of each dish.
-- **One restaurant at a time.** Compare the dish's restaurant with `cart.restaurant.id` first. If they differ, ask "Clear your cart from X and start a new one?", then call `DELETE /api/cart` and add the dish.
+- **Adding a dish** puts it in its own restaurant's cart. Nothing has to be cleared, so don't ask.
+- **Order on screen:** the list's order changes with every edit. Keep the restaurants where they were while someone changes a quantity.
 
 ### Unsafe dishes
 
@@ -234,7 +237,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 
 ## Ordering
 
-1. **Preview:** `POST /api/orders/preview` when the user opens checkout. Show everything it returns.
+1. **Preview:** `POST /api/orders/preview` with the `restaurant_id` when the user opens checkout. Without it, the API picks the cart changed last, so always send it. Show everything it returns.
 2. **Place:** `POST /api/orders` with the `confirmation_id`, only when the user presses "Place order".
 
 ```json
@@ -271,11 +274,11 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 
 - A confirmation id works once, lasts 10 minutes, and stops working if the cart, address or delivery fee changes. If placing returns 409, show the message and make a new preview. **Never place the new one automatically**: the bill may be different, so the user must confirm it.
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
-- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. `cheaper_coupons` lists those that would lower this bill, cheapest first, with the new total. No endpoint lists every coupon. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
+- Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. `cheaper_coupons` lists those that would lower this bill, cheapest first, with the new total. One with `works_once` can't be used on a second cart. No endpoint lists every coupon. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
 - `over_default_budget` is only a notice. It doesn't block the order.
 - `is_large` means the total is above ₹2,000. AI agents must then ask the user twice. Pressing "Place order" here is enough.
 - `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
-- Placing empties the cart, so refresh it.
+- Placing empties that restaurant's cart, so refresh the list. The other carts and their bills aren't affected.
 
 ## Tracking
 

@@ -17,10 +17,10 @@ Read this before building any screen that shows food, the cart or the bill. Tick
 | Step | Call |
 |---|---|
 | Show unsafe dishes in search | `GET /api/restaurants?include_unsafe=true` |
-| Add a dish | `POST /api/cart/items` with `dish_id` and `quantity` |
+| Add a dish | `POST /api/carts/items` with `dish_id` and `quantity` |
 | If it is unsafe | The API returns 422 with `detail`, `dish_id` and `warning`. Show the popup with `warning` |
 | The user accepts | Send the same request again with `accept_warning` set to exactly the warning shown |
-| Confirm again for a dish already in the cart | `PUT /api/cart/items/{dish_id}` with its `quantity` and `accept_warning` |
+| Confirm again for a dish already in the cart | `PUT /api/carts/items/{dish_id}` with its `quantity` and `accept_warning` |
 
 - Always show the popup before sending `accept_warning`. Never send it automatically.
 - The preview is refused with the same 422 if any dish still needs confirming.

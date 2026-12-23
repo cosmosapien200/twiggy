@@ -73,12 +73,12 @@ It is always the same, and has traps the real files don't, such as dishes with u
 | `GET /api/restaurants` | Yes | Search for dishes the user can safely order, or all dishes with `include_unsafe` |
 | `GET /api/restaurants/dish-types` | Yes | List the kinds of dish the user can order now, such as Dosa |
 | `GET /api/restaurants/{id}/menu` | Yes | Show a full menu, marking unsafe dishes |
-| `GET /api/cart` | Yes | Show the cart |
-| `DELETE /api/cart` | Yes | Empty the cart |
-| `POST /api/cart/items` | Yes | Add a dish |
-| `PUT /api/cart/items/{dish_id}` | Yes | Change a quantity |
-| `DELETE /api/cart/items/{dish_id}` | Yes | Remove a dish |
-| `POST /api/orders/preview` | Yes | Show the final bill and return a confirmation id |
+| `GET /api/carts` | Yes | Show the user's carts, one for each restaurant |
+| `DELETE /api/carts/{restaurant_id}` | Yes | Empty one cart |
+| `POST /api/carts/items` | Yes | Add a dish |
+| `PUT /api/carts/items/{dish_id}` | Yes | Change a quantity |
+| `DELETE /api/carts/items/{dish_id}` | Yes | Remove a dish |
+| `POST /api/orders/preview` | Yes | Show one cart's final bill and return a confirmation id |
 | `POST /api/orders` | Yes | Place the order, using that confirmation id |
 | `GET /api/orders` | Yes | List recent orders |
 | `GET /api/orders/{id}` | Yes | Track an order |

@@ -139,22 +139,56 @@ class AgentCartItem(BaseModel):
     )
 
 
-class AgentCart(BaseModel):
-    restaurant_id: str | None = Field(description="Null when the cart is empty")
-    restaurant: str | None
-    is_open: bool | None = Field(description="If false, this cart can't be ordered right now")
-    items: list[AgentCartItem]
+class OtherCart(BaseModel):
+    restaurant_id: str
+    restaurant: str
+    is_open: bool
+    items: list[str] = Field(description="Such as '2 x Masala Dosa'")
     item_total: float = Field(description="Rupees, before delivery and offers")
 
     @classmethod
     def of(cls, cart: CartOutput) -> Self:
-        restaurant = cart.restaurant
         return cls(
-            restaurant_id=restaurant.id if restaurant else None,
-            restaurant=restaurant.name if restaurant else None,
-            is_open=restaurant.is_open if restaurant else None,
+            restaurant_id=cart.restaurant.id,
+            restaurant=cart.restaurant.name,
+            is_open=cart.restaurant.is_open,
+            items=[f"{item.quantity} x {item.name}" for item in cart.items],
+            item_total=cart.item_total,
+        )
+
+
+class AgentCart(BaseModel):
+    """One restaurant's cart, with a short list of the user's others."""
+
+    restaurant_id: str | None = Field(description="Null when the user has no cart")
+    restaurant: str | None
+    is_open: bool | None = Field(description="If false, this cart can't be ordered right now")
+    items: list[AgentCartItem]
+    item_total: float = Field(description="Rupees, before delivery and offers")
+    other_carts: list[OtherCart] = Field(
+        description="Carts at other restaurants. Each one is a separate order"
+    )
+
+    @classmethod
+    def of(cls, cart: CartOutput | None, carts: list[CartOutput]) -> Self:
+        if cart is None:
+            return cls(
+                restaurant_id=None,
+                restaurant=None,
+                is_open=None,
+                items=[],
+                item_total=0,
+                other_carts=[],
+            )
+        return cls(
+            restaurant_id=cart.restaurant.id,
+            restaurant=cart.restaurant.name,
+            is_open=cart.restaurant.is_open,
             items=[AgentCartItem(**_shared(AgentCartItem, item)) for item in cart.items],
             item_total=cart.item_total,
+            other_carts=[
+                OtherCart.of(other) for other in carts if other.restaurant.id != cart.restaurant.id
+            ],
         )
 
 
@@ -162,6 +196,7 @@ class AgentPreview(BaseModel):
     confirmation_id: UUID = Field(description="Send this to place_order after the user says yes")
     expires_at: datetime
     restaurant: str
+    restaurant_id: str
     items: list[OrderLine]
     bill: BillOutput
     delivery_address: str = Field(description="From the user's profile. Tools can't change it")

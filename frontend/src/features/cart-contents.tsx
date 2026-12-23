@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Link } from 'react-router'
-import { useCart } from '@/api/queries'
+import { cartAt, useCarts } from '@/api/queries'
 import type { Cart, CartItem } from '@/api/types'
 import { UnsafeTag } from '@/components/food'
 import { Notice } from '@/components/states'
@@ -64,7 +64,7 @@ function CartLine({ item }: { item: CartItem }) {
 
 export function CheckoutButton({ cart }: { cart: Cart }) {
   const pending = cart.items.filter((item) => item.needs_confirmation).length
-  const closed = cart.restaurant?.is_open === false
+  const closed = !cart.restaurant.is_open
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-4 border-t border-foreground/30 pt-3">
@@ -74,7 +74,7 @@ export function CheckoutButton({ cart }: { cart: Cart }) {
       <p className="text-sm text-muted-foreground">Delivery and offers are added at checkout.</p>
       {closed && (
         <Notice live>
-          {cart.restaurant!.name} is closed right now. Come back when it opens, or clear your cart to order from somewhere else.
+          {cart.restaurant.name} is closed right now. Your cart will still be here when it opens.
         </Notice>
       )}
       {pending > 0 && (
@@ -86,16 +86,18 @@ export function CheckoutButton({ cart }: { cart: Cart }) {
         <Button size="lg" className="h-12 w-full text-base font-bold" disabled>Go to checkout</Button>
       ) : (
         <Button size="lg" className="h-12 w-full text-base font-bold" asChild>
-          <Link to="/checkout">Go to checkout</Link>
+          <Link to={`/checkout/${cart.restaurant.id}`}>Go to checkout</Link>
         </Button>
       )}
     </div>
   )
 }
 
-/** The cart beside menus on wide screens. Genie's chat can share this column later. */
-export function CartAside() {
-  const { data: cart, isPending, isError, refetch } = useCart()
+/** This restaurant's cart, beside its menu on wide screens. Genie's chat can share this column later. */
+export function CartAside({ restaurant }: { restaurant: { id: string; name: string } }) {
+  const { data: carts, isPending, isError, refetch } = useCarts()
+  const cart = cartAt(carts, restaurant.id)
+  const others = (carts?.length ?? 0) - (cart ? 1 : 0)
   return (
     <aside aria-label="Your cart" className="hidden xl:block">
       <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border bg-card p-5">
@@ -107,19 +109,21 @@ export function CartAside() {
             <p>Your cart didn't load.</p>
             <Button className="mt-3" variant="outline" onClick={() => void refetch()}>Try again</Button>
           </div>
-        ) : cart.restaurant ? (
+        ) : cart ? (
           <>
-            <p className="text-sm">
-              {plural(countItems(cart), 'item')} from{' '}
-              <Link className="font-semibold underline underline-offset-2" to={`/restaurants/${cart.restaurant.id}`}>
-                {cart.restaurant.name}
-              </Link>
-            </p>
+            <p className="text-sm">{plural(countItems([cart]), 'item')} from <strong>{restaurant.name}</strong></p>
             <CartLines cart={cart} />
             <CheckoutButton cart={cart} />
           </>
         ) : (
-          <p className="mt-1 text-muted-foreground">Nothing here yet. Add a dish to get started.</p>
+          <p className="mt-1 text-muted-foreground">Nothing from {restaurant.name} yet. Add a dish to get started.</p>
+        )}
+        {others > 0 && (
+          <p className="mt-4 border-t pt-3">
+            <Link to="/cart" className="font-semibold underline underline-offset-4">
+              See {plural(others, 'cart')} from other restaurants
+            </Link>
+          </p>
         )}
       </div>
     </aside>

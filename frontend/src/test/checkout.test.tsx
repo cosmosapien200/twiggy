@@ -7,7 +7,7 @@ const place = 'POST /orders'
 const placeButton = () => screen.findByRole('button', { name: /^Place order/ })
 
 test('unsafe dishes are listed beside the button', async () => {
-  openApp('/checkout', { [preview]: () => ({ body: previewOf('a', 119) }) })
+  openApp('/checkout/R007', { [preview]: () => ({ body: previewOf('a', 119) }) })
   await placeButton()
   const bill = screen.getByRole('region', { name: 'Bill' })
   expect(within(bill).getByText('Peanut Salad')).toBeVisible()
@@ -15,7 +15,7 @@ test('unsafe dishes are listed beside the button', async () => {
 })
 
 test('double-clicking places one order', async () => {
-  const { sent, router } = openApp('/checkout', {
+  const { sent, router } = openApp('/checkout/R007', {
     [preview]: () => ({ body: previewOf('a', 119) }),
     [place]: () => ({ status: 201, body: orderOf('o1') }),
     'GET /orders/o1': () => ({ body: orderOf('o1') }),
@@ -27,7 +27,7 @@ test('double-clicking places one order', async () => {
 
 test('after a conflict the new bill waits for the user', async () => {
   let previews = 0
-  const { sent } = openApp('/checkout', {
+  const { sent } = openApp('/checkout/R007', {
     [preview]: () => ({ body: ++previews === 1 ? previewOf('a', 119) : previewOf('b', 219) }),
     [place]: () => ({ status: 409, body: { detail: 'Your cart has changed' } }),
   })
@@ -38,13 +38,13 @@ test('after a conflict the new bill waits for the user', async () => {
 })
 
 test('an expired bill cannot be placed', async () => {
-  openApp('/checkout', { [preview]: () => ({ body: previewOf('a', 119, 0) }) })
+  openApp('/checkout/R007', { [preview]: () => ({ body: previewOf('a', 119, 0) }) })
   expect(await screen.findByRole('button', { name: 'Get a new bill' })).toBeVisible()
   expect(screen.queryByRole('button', { name: /^Place order/ })).toBeNull()
 })
 
 test('a refused coupon keeps the bill, and a worse one says so', async () => {
-  openApp('/checkout', {
+  openApp('/checkout/R007', {
     [preview]: (body) => {
       if (!body?.coupon_code) return { body: previewOf('a', 119) }
       if (body.coupon_code === 'WORSE') return { body: previewOf('b', 130) }
@@ -63,7 +63,7 @@ test('a refused coupon keeps the bill, and a worse one says so', async () => {
 
 test('a lost reply is checked against the order list, never sent again', async () => {
   let placed = false
-  const { sent, router } = openApp('/checkout', {
+  const { sent, router } = openApp('/checkout/R007', {
     [preview]: () => ({ body: previewOf('a', 119) }),
     [place]: () => { placed = true; return 'offline' },
     'GET /orders': () => ({ body: placed ? [orderOf('o1')] : [] }),
