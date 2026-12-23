@@ -76,7 +76,10 @@ async def search_restaurants(
     ctx: Context,
     query: Annotated[
         SearchText | None,
-        Field(description="Part of a dish or restaurant name. For a kind of food use cuisine"),
+        Field(
+            description="Part of a dish or restaurant name. For a kind of food use cuisine. Leave "
+            'out words that are in no name, such as "lunch" or "filling"'
+        ),
     ] = None,
     dish: Annotated[
         SearchText | None,

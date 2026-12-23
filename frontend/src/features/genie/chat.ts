@@ -26,12 +26,15 @@ export function addEvent(items: ChatItem[], event: StreamEvent): ChatItem[] {
 export const endTools = (items: ChatItem[]) =>
   items.filter((item) => item.type !== 'tool' || item.state !== 'running')
 
+let count = 0
+
+/** The id only lives on this page. crypto.randomUUID would need HTTPS, which a phone on the same Wi-Fi doesn't have. */
 export const newMessage = (
   text: string,
   input_type: ChatMessage['input_type'],
   items: ChatItem[] = [],
 ): ChatMessage => ({
-  id: crypto.randomUUID(), text, input_type, items, created_at: new Date().toISOString(),
+  id: `new-${++count}`, text, input_type, items, created_at: new Date().toISOString(),
 })
 
 /** What Genie is told about the page the user has open. */

@@ -194,6 +194,8 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 3. `Turn.send` streams each event, and keeps those that belong in the saved chat. Bills, cards, cart changes and orders come only from real tool results, never from the model's words.
 4. The reply is saved, and only then does `done` go out.
 
+**Cards for every offer:** if Genie found dishes but its reply shows no card, bill or question, the reply is held back and Genie is told once to call `show_options`. This looks at what happened in the reply, never at its words.
+
 **Placing an order:** `why_not_order` in `guard.py` decides. [Decision 29](../DESIGN_DECISIONS.md) lists the rules. Genie never sends `confirmed_again`, and the button's route passes `allow_large=True` but never `allow_unsafe`.
 
 **Stopping:** closing the connection stops the reply. A running tool finishes first, so an order or cart change is never cut in half, and its result is always saved.

@@ -17,6 +17,7 @@ from pydantic_ai.messages import (
     TextPart,
     TextPartDelta,
     ThinkingPart,
+    ToolCallPart,
     UserPromptPart,
 )
 from pydantic_ai.models import Model
@@ -265,13 +266,20 @@ async def _reply(
 async def _stream(turn: Turn, events: AsyncIterator[Any]) -> None:
     """Pass on the model's words. Tools send their own events, from GuardedTools."""
     at_start = True  # of a piece of text. Some models begin with blank lines
+    # Words that Genie must write again if the reply ends here, so nobody should see them yet.
+    held = ""
     async for event in events:
         match event:
             case PartStartEvent(part=ThinkingPart()):
                 turn.send(ThinkingEvent())
                 continue
             case PartStartEvent(part=TextPart(content=words)):
-                at_start = True
+                at_start, held = True, ""
+            case PartStartEvent(part=ToolCallPart()) if held and turn.must_show_dishes:
+                # The reply goes on after these words, so they can be shown now.
+                turn.send(TextItem(text=held))
+                held = ""
+                continue
             case PartDeltaEvent(delta=TextPartDelta(content_delta=words)):
                 pass
             case _:
@@ -280,7 +288,12 @@ async def _stream(turn: Turn, events: AsyncIterator[Any]) -> None:
             words = words.lstrip()
         if words:
             at_start = False
-            turn.send(TextItem(text=words))
+            if turn.must_show_dishes:
+                held += words
+            else:
+                turn.send(TextItem(text=words))
+    if held:  # nothing better came
+        turn.send(TextItem(text=held))
 
 
 async def _save_reply(

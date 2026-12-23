@@ -20,6 +20,7 @@ from tests.helpers import make_dish, make_restaurant, new_user, save
 pytestmark = pytest.mark.usefixtures("fake_clock", "fees")
 
 SEARCH = ("search_restaurants", {"dish": "Dish"})
+OPTIONS = ("show_options", {"dish_ids": ["d1", "d2"]})
 
 
 @pytest.fixture
@@ -38,10 +39,10 @@ def of_type(events, kind: str) -> list[dict]:
 
 
 async def test_the_reply_streams_and_is_saved(chat):
-    events = await chat.say("find a dish", [SEARCH], "\n\nI found some")
+    events = await chat.say("find a dish", [SEARCH], [OPTIONS], "\n\nI found some")
     assert events[0] == {"type": "thinking"}
     assert events[-1] == {"type": "done"}
-    running, done = of_type(events, "tool")
+    running, done, *_ = of_type(events, "tool")
     assert running["id"] == done["id"]
     assert (running["label"], done["label"]) == ("Searching for Dish", "Found 3 dishes")
     assert len(of_type(events, "text")) > 1
@@ -49,38 +50,88 @@ async def test_the_reply_streams_and_is_saved(chat):
     saved = await chat.saved()
     assert saved["is_replying"] is False
     [message] = saved["messages"]
-    assert [item["type"] for item in message["items"]] == ["tool", "text"]
-    assert message["items"][1]["text"] == "I found some "
+    assert [item["type"] for item in message["items"]] == ["tool", "tool", "options", "text"]
+    assert message["items"][-1]["text"] == "I found some "
 
 
 async def test_the_next_message_remembers_the_last(chat, session):
-    await chat.say("find a dish", [SEARCH], "I found some")
+    await chat.say("find a dish", [SEARCH], [OPTIONS], "I found some")
     await chat.say("the first", "Sure")
     messages, _ = chat.model.requests[-1]
     assert "find a dish" in str(messages)
     assert "Dish d1" in str(messages)
     row = (await session.scalars(select(ChatMessage).order_by(ChatMessage.position))).first()
-    assert (row.model_name, row.tool_calls) == ("fake", 1)
+    assert (row.model_name, row.tool_calls) == ("fake", 2)
     assert "You are Genie" not in str(row.model_messages)
 
 
 async def test_cards_only_show_dishes_from_this_chat(chat):
-    options = ("show_options", {"dish_ids": ["d1", "d2"]})
-    await chat.say("show me", [options], "Hmm")
+    await chat.say("show me", [OPTIONS], "Hmm")
     assert "Search first" in await chat.refusal()
 
-    events = await chat.say("search then", [SEARCH], [options], "Which one?")
+    events = await chat.say("search then", [SEARCH], [OPTIONS], "Which one?")
     [card] = of_type(events, "options")
     assert [option["dish"]["name"] for option in card["options"]] == ["Dish d1", "Dish d2"]
-    events = await chat.say("again", [options], "Which one?")
+    events = await chat.say("again", [OPTIONS], "Which one?")
     assert len(of_type(events, "options")) == 1
 
 
 async def test_cards_never_show_unsafe_dishes(open_chat, menu):
     chat = await open_chat(allergens=["peanut"])
     show = ("show_options", {"dish_ids": ["nutty"]})
-    await chat.say("nutty", [("get_menu", {"restaurant_id": "r1"})], [show], "Sorry")
-    assert "isn't safe" in await chat.refusal()
+    await chat.say("nutty", [("get_menu", {"restaurant_id": "r1"})], [show], "Sorry", "Sorry")
+    refusals = [part for part in tool_returns(chat) if part.outcome == "failed"]
+    assert "isn't safe" in refusals[0].content
+
+
+def tool_returns(chat) -> list[ToolReturnPart]:
+    messages, _ = chat.model.requests[-1]
+    return [part for m in messages for part in m.parts if isinstance(part, ToolReturnPart)]
+
+
+def words_in(events) -> str:
+    return "".join(event["text"] for event in of_type(events, "text")).strip()
+
+
+@pytest.mark.parametrize(
+    "find",
+    [SEARCH, ("search_restaurants", {"query": "lunch"}), ("get_menu", {"restaurant_id": "r1"})],
+)
+async def test_dishes_are_never_offered_in_words_alone(chat, find):
+    events = await chat.say("lunch", [find], "Try d1 or d2", [OPTIONS], "Which one?")
+    assert len(of_type(events, "options")) == 1
+    assert words_in(events) == "Which one?"  # the reply without cards was never shown
+    [message] = (await chat.saved())["messages"]
+    assert words_in(message["items"]) == "Which one?"
+
+
+@pytest.mark.parametrize(
+    "spice, state", [("0", "done"), ("null", "done"), ("5", "done"), ("hot", "failed")]
+)
+async def test_numbers_sent_as_text_do_not_break_the_reply(chat, spice, state):
+    search = ("search_restaurants", {"min_spice": spice, "limit": "5", "veg_only": "false"})
+    events = await chat.say("spicy", [search], "Here", "Here")
+    assert of_type(events, "tool")[1]["state"] == state
+    assert of_type(events, "error") == []
+
+
+async def test_genie_may_decide_that_nothing_is_worth_a_card(chat):
+    events = await chat.say("sushi", [SEARCH], "None of these is sushi", "Sorry, no sushi here")
+    assert words_in(events) == "Sorry, no sushi here"
+    assert len(chat.model.requests) == 3  # it is only asked once
+
+
+async def test_a_bill_or_question_needs_no_cards(chat):
+    await chat.say("d1", [SEARCH], [add()], [BILL], "Shall I order it?")
+    assert len(chat.model.requests) == 4
+    ask = ("ask_user", {"question": "Which size?", "answers": ["Small", "Large"]})
+    await chat.say("another", [SEARCH], [ask])
+    assert len(chat.model.requests) == 6
+
+
+async def test_other_dishes_are_not_called_no_match(chat):
+    events = await chat.say("lunch", [("search_restaurants", {"query": "lunch"})], [OPTIONS], "Hm")
+    assert of_type(events, "tool")[1]["label"] == "No exact match, but found 3 more to try"
 
 
 async def test_a_question_can_be_the_whole_reply(chat):

@@ -297,6 +297,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - **Hands-free:** the yes must have at least three words, so a noise or stray word can't order.
 - **Allergies and diets said in a chat:** they apply to everything for the rest of that chat, and only add to the profile. Saving them to the profile is the user's choice.
 - **Meaning:** the model decides what the user means. Our code never looks for particular words in a message or a reply.
+- **Dishes come as cards:** if a reply found dishes but shows no card, bill or question, it is sent back once, before the user sees it. Added after Gemma offered dishes in words alone.
 - **Speaking:** Genie only speaks when spoken to.
 
 **Why:** A model can be talked into things, or make mistakes, so it must not be able to break these. Lists of words such as "yes" or "peanut" would fail in Hinglish, and look safer than they are. We improve understanding with instructions and thinking instead.

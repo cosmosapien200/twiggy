@@ -1,13 +1,15 @@
 """The agent, and the wrapper that applies our rules around every tool it calls."""
 
+import json
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx2
 from pydantic_ai import Agent, RunContext, ToolOutput
-from pydantic_ai.exceptions import ToolFailed
+from pydantic_ai.exceptions import ModelRetry, ToolFailed
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, ToolsetTool, WrapperToolset
@@ -53,6 +55,23 @@ def _about_the_user(ctx: RunContext[Turn]) -> str:
     return ctx.deps.about_user
 
 
+@agent.output_validator
+def _show_what_was_found(ctx: RunContext[Turn], output: str | None) -> str | None:
+    """Send back a reply that only talks about dishes, because the user needs cards to pick from.
+
+    It looks at what happened in this reply, never at the words in it.
+    """
+    turn = ctx.deps
+    if turn.must_show_dishes and turn.tool_calls < MAX_TOOL_CALLS:
+        turn.was_told_to_show = True
+        raise ModelRetry(
+            "The user hasn't seen this reply, because it has no cards. You found dishes: call "
+            "show_options with the ids of up to 3 that fit best, then write your reply again. If "
+            "none is worth offering, just write your reply again"
+        )
+    return output
+
+
 def connect_tools(mcp_app: Any, token: str) -> tuple[AbstractToolset[Turn], httpx2.AsyncClient]:
     """Genie's tools for one user. Close the client afterwards.
 
@@ -78,6 +97,7 @@ class GuardedTools(WrapperToolset[Turn]):
         self, name: str, tool_args: dict[str, Any], ctx: RunContext[Turn], tool: ToolsetTool[Turn]
     ) -> Any:
         turn = ctx.deps
+        tool_args = _parse_text_values(tool_args, tool.tool_def.parameters_json_schema)
         async with turn.tool_lock:
             if turn.is_stopping:  # it was waiting for another tool when the user pressed stop
                 raise ToolFailed("The user stopped this reply")
@@ -100,6 +120,18 @@ class GuardedTools(WrapperToolset[Turn]):
             if ctx.tool_call_id:
                 turn.results[ctx.tool_call_id] = result
             return result
+
+
+def _parse_text_values(args: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
+    """Turn "3" into 3 where a tool takes no text. Some models, such as Sarvam, quote numbers."""
+    parsed = dict(args)
+    for name, value in args.items():
+        wanted = schema.get("properties", {}).get(name, {})
+        types = {option.get("type") for option in wanted.get("anyOf", [wanted])}
+        if isinstance(value, str) and not types & {"string", None}:
+            with suppress(ValueError):  # the tool itself explains what is wrong with the rest
+                parsed[name] = json.loads(value)
+    return parsed
 
 
 def _describe_place_order(tool: ToolDefinition) -> ToolDefinition:
@@ -140,6 +172,9 @@ async def _check_result(turn: Turn, name: str, args: dict[str, Any], result: Any
         match name:
             case "search_restaurants":
                 _leave_out_unsafe(result, args.get("limit") or 5)
+                turn.has_unshown_dishes = bool(result["results"] or result["alternatives"])
+            case "get_menu":
+                turn.has_unshown_dishes = True
             case "add_to_cart" | "update_cart_item":
                 turn.send(CartEvent())
             case "preview_order":
