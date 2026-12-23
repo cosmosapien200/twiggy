@@ -79,11 +79,16 @@ async def get_dishes(session: AsyncSession, ids: Collection[str]) -> dict[str, D
     return {dish.id: dish for dish in dishes}
 
 
+async def find_restaurant(session: AsyncSession, restaurant_id: str) -> Restaurant | None:
+    return await session.get(Restaurant, restaurant_id)
+
+
 async def get_restaurant_with_menu(session: AsyncSession, restaurant_id: str) -> Restaurant:
     restaurant = await session.get(
         Restaurant,
         restaurant_id,
         options=[selectinload(Restaurant.dishes).selectinload(Dish.allergens)],
+        populate_existing=True,  # or one already in the session comes back without its menu
     )
     if restaurant is None:
         raise NotFoundError("Restaurant not found")

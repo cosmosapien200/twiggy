@@ -1,0 +1,271 @@
+"""The agent, and the wrapper that applies our rules around every tool it calls."""
+
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx2
+from pydantic_ai import Agent, RunContext, ToolOutput
+from pydantic_ai.exceptions import ToolFailed
+from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, ToolsetTool, WrapperToolset
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.catalog.service import get_dishes
+from app.core import db
+from app.genie.guard import find_unsafe, is_button_only, why_not_order
+from app.genie.labels import done_label, failed_label, running_label
+from app.genie.models import ChatBill, ChatMessage, InputType
+from app.genie.prompt import INSTRUCTIONS
+from app.genie.rules import add_rules
+from app.genie.schemas import BillItem, CartEvent, OrderItem, ToolItem
+from app.genie.tools import ask_user, own_tools
+from app.genie.turn import Turn
+from app.mcp.schemas import AgentPreview
+from app.orders.service import BillFacts, get_bill_facts
+from app.safety.allergens import parse_allergens
+from app.safety.types import Diet
+
+MAX_TOOL_CALLS = 15
+MCP_URL = "http://twiggy/mcp"  # never leaves this process, so the host doesn't matter
+MAX_RESTAURANTS = 20  # the most that search_restaurants returns
+
+# How the MCP server describes this tool suits agents with no "Place order" button.
+PLACE_ORDER = """\
+Place the order that the user agreed to. Call this only when they said yes to a bill that you \
+showed in an earlier message. It is refused if the bill is new or has changed, or is above ₹2,000: \
+only the user can place those, with the Place order button."""
+
+# A reply ends with text, with a question card, or with nothing if a card already says it all.
+agent = Agent(
+    deps_type=Turn,
+    output_type=[str, ToolOutput(ask_user, name="ask_user"), None],
+    instructions=INSTRUCTIONS,
+    retries=2,
+)
+
+
+@agent.instructions
+def _about_the_user(ctx: RunContext[Turn]) -> str:
+    return ctx.deps.about_user
+
+
+def connect_tools(mcp_app: Any, token: str) -> tuple[AbstractToolset[Turn], httpx2.AsyncClient]:
+    """Genie's tools for one user. Close the client afterwards.
+
+    The shopping tools come from our own MCP server, through its real endpoint and with the user's
+    own token. So Genie can do nothing that another agent with this token couldn't.
+    """
+    client = httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(mcp_app), headers={"Authorization": f"Bearer {token}"}
+    )
+    shopping = MCPToolset(MCP_URL, http_client=client, tool_error_behavior="failed")
+    return GuardedTools(CombinedToolset([shopping, own_tools])), client
+
+
+@dataclass
+class GuardedTools(WrapperToolset[Turn]):
+    async def get_tools(self, ctx: RunContext[Turn]) -> dict[str, ToolsetTool[Turn]]:
+        tools = await super().get_tools(ctx)
+        place = tools["place_order"]
+        tools["place_order"] = replace(place, tool_def=_describe_place_order(place.tool_def))
+        return tools
+
+    async def call_tool(
+        self, name: str, tool_args: dict[str, Any], ctx: RunContext[Turn], tool: ToolsetTool[Turn]
+    ) -> Any:
+        turn = ctx.deps
+        async with turn.tool_lock:
+            if turn.is_stopping:  # it was waiting for another tool when the user pressed stop
+                raise ToolFailed("The user stopped this reply")
+            turn.tool_calls += 1
+            if turn.tool_calls > MAX_TOOL_CALLS:
+                raise ToolFailed(
+                    "You have used all your tool calls for this message. Tell the user what you "
+                    "have found so far, and what is left to do"
+                )
+            step = ToolItem(id=uuid4(), label=running_label(name, tool_args), state="running")
+            turn.send(step)
+            try:
+                args = await _check_call(turn, name, tool_args)
+                result = await super().call_tool(name, args, ctx, tool)
+                result = await _check_result(turn, name, tool_args, result)
+            except BaseException:
+                turn.send(ToolItem(id=step.id, label=failed_label(name), state="failed"))
+                raise
+            turn.send(ToolItem(id=step.id, label=done_label(name, args, result), state="done"))
+            if ctx.tool_call_id:
+                turn.results[ctx.tool_call_id] = result
+            return result
+
+
+def _describe_place_order(tool: ToolDefinition) -> ToolDefinition:
+    schema = tool.parameters_json_schema
+    only_id = {"confirmation_id": schema["properties"]["confirmation_id"]}
+    return replace(
+        tool, description=PLACE_ORDER, parameters_json_schema=schema | {"properties": only_id}
+    )
+
+
+async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Refuse a call that breaks a rule, or return the arguments to use."""
+    match name:
+        case "search_restaurants":
+            return await _add_rules_to_search(turn, args)
+        case "add_to_cart":
+            await _require_safe(turn, args.get("dish_id"))
+        case "update_cart_item" if args.get("quantity") != 0:
+            await _require_safe(turn, args.get("dish_id"))
+        case "place_order":
+            confirmation_id = args.get("confirmation_id")
+            await _require_agreed(turn, confirmation_id)
+            return {"confirmation_id": confirmation_id}
+    return args
+
+
+async def _check_result(turn: Turn, name: str, args: dict[str, Any], result: Any) -> Any:
+    """Apply the chat's rules to what came back, and show what the user should see."""
+    dishes = list(_dishes_in(result))
+    turn.seen_dishes.update(dish["dish_id"] for dish in dishes)
+    async with db.SessionLocal() as session:
+        found = await get_dishes(session, {dish["dish_id"] for dish in dishes})
+        unsafe = find_unsafe(turn.rules, found.values())
+        for dish in dishes:
+            if "unsafe_reason" in dish and dish["dish_id"] in unsafe:
+                dish["unsafe_reason"] = dish["unsafe_reason"] or unsafe[dish["dish_id"]]
+
+        match name:
+            case "search_restaurants":
+                _leave_out_unsafe(result, args.get("limit") or 5)
+            case "add_to_cart" | "update_cart_item":
+                turn.send(CartEvent())
+            case "preview_order":
+                if bad := [dish["name"] for dish in dishes if dish["dish_id"] in unsafe]:
+                    raise ToolFailed(
+                        f"No bill was shown, because of what the user can't have: {', '.join(bad)}."
+                        " Remove it from the cart, tell them, and offer something safe instead"
+                    )
+                return await _show_bill(session, turn, result)
+            case "place_order":
+                turn.send(CartEvent())
+                turn.send(_order_item(result))
+            case "track_order" | "cancel_order":
+                turn.send(_order_item(result))
+    return result
+
+
+async def _add_rules_to_search(turn: Turn, args: dict[str, Any]) -> dict[str, Any]:
+    """Apply the chat's rules to a search, and remember an allergy that is only mentioned here."""
+    try:
+        mentioned = parse_allergens(args.get("avoid_allergens") or [])
+    except ValueError as error:
+        raise ToolFailed(str(error)) from error
+    if mentioned:
+        async with db.SessionLocal() as session:
+            await add_rules(session, turn, mentioned)
+    args = args | {"avoid_allergens": sorted(turn.rules.allergens | mentioned)}
+    match turn.rules.diet:
+        case Diet.JAIN:
+            args["jain_only"] = True
+        case Diet.VEG:
+            args["veg_only"] = True
+        case Diet.EGGETARIAN:
+            # The search has no filter for this. Get more, because meat is left out afterwards.
+            args["limit"] = MAX_RESTAURANTS
+    return args
+
+
+def _leave_out_unsafe(result: dict[str, Any], limit: int) -> None:
+    for key in ("results", "alternatives"):
+        for found in result[key]:
+            found["dishes"] = [dish for dish in found["dishes"] if not dish["unsafe_reason"]]
+        result[key] = [found for found in result[key] if found["dishes"]][:limit]
+
+
+async def _require_safe(turn: Turn, dish_id: str | None) -> None:
+    async with db.SessionLocal() as session:
+        dishes = await get_dishes(session, {dish_id} if dish_id else set())
+    for reason in find_unsafe(turn.rules, dishes.values()).values():
+        raise ToolFailed(
+            f"Not added, because of what the user said in this chat. {reason}. Offer something "
+            "safe instead"
+        )
+
+
+async def _require_agreed(turn: Turn, confirmation_id: str | None) -> None:
+    """Only let an order through if the user could have agreed to exactly this bill."""
+    try:
+        wanted = UUID(str(confirmation_id))
+    except ValueError as error:
+        raise ToolFailed("Use the confirmation_id from preview_order") from error
+    async with db.SessionLocal() as session:
+        earlier, now = await _load_shown_bills(session, turn)
+        bill = (await get_bill_facts(session, turn.user_id, {wanted})).get(wanted)
+        if bill is None:
+            raise ToolFailed("Unknown confirmation id. Call preview_order first")
+        if refusal := why_not_order(bill, earlier, now, turn.input_type, turn.text):
+            raise ToolFailed(refusal)
+        dishes = await get_dishes(session, bill.quantities.keys())
+        if unsafe := find_unsafe(turn.rules, dishes.values()):
+            names = ", ".join(dishes[dish_id].name for dish_id in unsafe)
+            raise ToolFailed(
+                f"Not placed, because of what the user said in this chat: {names}. Remove it, "
+                "offer something safe, and show the new bill"
+            )
+
+
+async def _load_shown_bills(
+    session: AsyncSession, turn: Turn
+) -> tuple[list[BillFacts], list[BillFacts]]:
+    """The bills shown in this chat's earlier messages, and in this one. The latest are last."""
+    rows = await session.execute(
+        select(ChatBill.confirmation_id, ChatMessage.position)
+        .join(ChatMessage, ChatMessage.id == ChatBill.message_id)
+        .where(ChatMessage.chat_id == turn.chat_id)
+        .order_by(ChatBill.id)
+    )
+    shown = [(confirmation_id, position) for confirmation_id, position in rows]
+    facts = await get_bill_facts(session, turn.user_id, {bill_id for bill_id, _ in shown})
+    earlier = [facts[bill_id] for bill_id, position in shown if position < turn.position]
+    now = [facts[bill_id] for bill_id, position in shown if position == turn.position]
+    return earlier, now
+
+
+async def _show_bill(session: AsyncSession, turn: Turn, result: dict[str, Any]) -> dict[str, Any]:
+    bill = AgentPreview.model_validate(result)
+    session.add(ChatBill(message_id=turn.message_id, confirmation_id=bill.confirmation_id))
+    await session.commit()
+    button_only = is_button_only(round(bill.bill.total * 100))
+    turn.send(BillItem(bill=bill, button_only=button_only))
+    if button_only:
+        ask = "ask them to press the Place order button on it, because this is above ₹2,000"
+    elif turn.input_type == InputType.HANDS_FREE:
+        ask = 'ask them to say "Yes, place the order"'
+    else:
+        ask = "ask if you should place the order"
+    return result | {"next": f"The bill is on the user's screen. Say the total, and {ask}"}
+
+
+def _order_item(order: dict[str, Any]) -> OrderItem:
+    return OrderItem(
+        order_id=order["order_id"], restaurant=order["restaurant"], total=order["bill"]["total"]
+    )
+
+
+def _dishes_in(value: Any) -> Iterator[dict[str, Any]]:
+    """Every dish in a tool result, however deep."""
+    if isinstance(value, dict):
+        if "dish_id" in value:
+            yield value
+        for inner in value.values():
+            yield from _dishes_in(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _dishes_in(inner)
+
+
+def dish_ids_in(value: Any) -> set[str]:
+    return {dish["dish_id"] for dish in _dishes_in(value)}

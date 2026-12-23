@@ -26,10 +26,16 @@ STAGE_DELAYS = {
 }
 
 CANCELLABLE = {OrderStatus.PLACED, OrderStatus.ACCEPTED, OrderStatus.PREPARING}
+FINISHED = {OrderStatus.DELIVERED, OrderStatus.CANCELLED}
 
 
 def plan_stages(placed_at: datetime) -> dict[str, datetime]:
     return {stage: placed_at + delay for stage, delay in STAGE_DELAYS.items()}
+
+
+def next_change(order: Order, now: datetime) -> datetime:
+    """When the next stage begins, or now if there are none left."""
+    return min((at for stage in STAGE_DELAYS if (at := getattr(order, stage)) > now), default=now)
 
 
 def status_at(order: Order, now: datetime) -> OrderStatus:

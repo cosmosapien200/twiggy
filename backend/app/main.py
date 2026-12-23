@@ -18,8 +18,10 @@ from app.core.errors import (
     LargeOrderError,
     NotAuthenticatedError,
     NotFoundError,
+    UnavailableError,
     UnsafeDishError,
 )
+from app.genie.routes import router as genie_router
 from app.mcp.http import McpEndpoint
 from app.orders.routes import router as orders_router
 from app.profile.routes import router as profile_router
@@ -32,6 +34,7 @@ STATUS_CODES: dict[type[AppError], int] = {
     UnsafeDishError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ConflictError: status.HTTP_409_CONFLICT,
     LargeOrderError: status.HTTP_409_CONFLICT,
+    UnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 mcp_endpoint = McpEndpoint()
@@ -44,6 +47,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 api = FastAPI(title="Twiggy API", lifespan=lifespan)
+api.state.mcp_app = mcp_endpoint  # Genie uses the same tools as other agents, through this
 
 # Anyone can call these.
 public = APIRouter(prefix="/api")
@@ -56,6 +60,7 @@ private.include_router(profile_router)
 private.include_router(search_router)
 private.include_router(cart_router)
 private.include_router(orders_router)
+private.include_router(genie_router)
 
 
 @public.get("/health", tags=["health"])

@@ -1,5 +1,7 @@
-from collections.abc import Sequence
-from datetime import timedelta
+import asyncio
+from collections.abc import AsyncIterator, Collection, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -15,12 +17,12 @@ from app.cart.service import (
 )
 from app.catalog.models import Restaurant
 from app.catalog.service import get_dishes
-from app.core import clock
+from app.core import clock, db
 from app.core.errors import ConflictError, LargeOrderError, NotFoundError
 from app.core.money import rupees, show_rupees
 from app.orders.models import Order, OrderPreview, OrderPreviewItem
 from app.orders.schemas import BillOutput, CouponOption, OrderLine, OrderOutput, PreviewOutput
-from app.orders.status import CANCELLABLE, plan_stages, status_at
+from app.orders.status import CANCELLABLE, FINISHED, next_change, plan_stages, status_at
 from app.pricing.models import Offer
 from app.pricing.service import (
     Bill,
@@ -35,6 +37,7 @@ from app.pricing.service import (
 
 PREVIEW_LIFETIME = timedelta(minutes=10)
 RECENT_ORDERS = 20
+WATCH_SECONDS = 5  # how long a cancellation can go unnoticed by someone watching the order
 LARGE_ORDER_PAISE = 200_000  # above this, an agent must ask the user a second time
 
 
@@ -93,6 +96,45 @@ async def preview_order(
         is_large=bill.total_paise > LARGE_ORDER_PAISE,
         cheaper_coupons=await _find_cheaper_coupons(session, user_id, cart, bill),
     )
+
+
+@dataclass(frozen=True)
+class BillFacts:
+    """What a user agrees to when they say yes to a preview."""
+
+    restaurant_id: str
+    quantities: dict[str, int]  # by dish id
+    address: str
+    total_paise: int
+    created_at: datetime
+    ordered_at: datetime | None
+
+
+async def get_bill_facts(
+    session: AsyncSession, user_id: UUID, confirmation_ids: Collection[UUID]
+) -> dict[UUID, BillFacts]:
+    """The user's previews among these, by confirmation id. Others are left out."""
+    rows = await session.execute(
+        select(OrderPreview, Order.placed_at)
+        .outerjoin(Order, Order.preview_id == OrderPreview.id)
+        .where(OrderPreview.id.in_(confirmation_ids), OrderPreview.user_id == user_id)
+        .options(selectinload(OrderPreview.items))
+    )
+    previews = rows.all()
+    dishes = await get_dishes(
+        session, {item.dish_id for preview, _ in previews for item in preview.items}
+    )
+    return {
+        preview.id: BillFacts(
+            restaurant_id=dishes[preview.items[0].dish_id].restaurant_id,
+            quantities={item.dish_id: item.quantity for item in preview.items},
+            address=preview.delivery_address,
+            total_paise=_total_paise(preview),
+            created_at=preview.created_at,
+            ordered_at=placed_at,
+        )
+        for preview, placed_at in previews
+    }
 
 
 async def get_large_total(
@@ -175,6 +217,31 @@ async def list_orders(session: AsyncSession, user_id: UUID) -> list[OrderOutput]
 async def get_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> OrderOutput:
     order = await _find_order(session, user_id, order_id)
     return (await _to_outputs(session, [order]))[0]
+
+
+async def watch_order(user_id: UUID, order_id: UUID) -> AsyncIterator[OrderOutput]:
+    """Yield the order now and each time its status changes, until it is delivered or cancelled.
+
+    Stages happen at planned times, so this wakes up for each one. It also looks regularly in
+    between, because the order may be cancelled from anywhere. No connection is held while waiting.
+    """
+    last = None
+    while True:
+        async with db.SessionLocal() as session:
+            order = await _find_order(session, user_id, order_id)
+            now = clock.now()
+            status = status_at(order, now)
+            if status != last:
+                last = status
+                output = (await _to_outputs(session, [order]))[0]
+            else:
+                output = None
+        if output:
+            yield output
+        if status in FINISHED:
+            return
+        until_change = (next_change(order, now) - now).total_seconds()
+        await asyncio.sleep(min(until_change, WATCH_SECONDS))
 
 
 async def cancel_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> OrderOutput:

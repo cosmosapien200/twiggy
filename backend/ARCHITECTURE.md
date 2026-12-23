@@ -22,6 +22,7 @@ backend/
     cart/
     orders/        # preview, confirmation, placing, status simulator
     mcp/           # the tools AI agents use, served at /mcp
+    genie/         # our own chat agent
   seed/            # the dataset importer and stand-in data
   migrations/
   tests/           # same folders as app/
@@ -67,6 +68,7 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 | `catalog` | `restaurants`, `dishes`, `dish_allergens` | Ids are the dataset's, such as `R001` and `D0001`. Names and descriptions are untrusted text |
 | `pricing` | `delivery_fee_tiers`, `offers`, `offer_restaurants`, `offer_dishes` | See below |
 | `cart` | `carts`, `cart_items` | One cart per user and restaurant. An emptied cart stays, so its version never repeats |
+| `genie` | `chats`, `chat_allergens`, `chat_messages`, `chat_bills` | A message row holds the user's words and Genie's whole reply: `items` for the screen, `model_messages` for the model |
 | `orders` | `order_previews`, `order_preview_items`, `orders` | A preview's id is the confirmation id. An order is a confirmed preview |
 
 - **Money** is stored in paise as whole numbers, in columns ending in `_paise`.
@@ -125,7 +127,7 @@ If a dish's price changes after the preview, the user pays the price they confir
 
 ### Order simulator
 
-`orders/status.py` plans every stage when an order is placed: accepted after 20 seconds, preparing after 1 minute, out for delivery after 2, delivered after 3. The status is worked out from the clock when someone asks. Orders can be cancelled until they are out for delivery.
+`orders/status.py` plans every stage when an order is placed: accepted after 20 seconds, preparing after 1 minute, out for delivery after 2, delivered after 3. The status is worked out from the clock when someone asks. `GET /api/orders/{id}/events` pushes each change: it waits for the next planned stage, and looks every 5 seconds in case the order was cancelled. Orders can be cancelled until they are out for delivery.
 
 ### Unsafe dishes
 
@@ -168,6 +170,38 @@ A new preview starts from the beginning.
 
 With several copies of the app, popups would need a shared key (`RequestStateSecurity` in the SDK), because the answer may reach a different copy.
 
+## Genie
+
+`genie/` is our own agent, built with Pydantic AI. It shops through our MCP server, with the user's own token, so every rule above applies to it too.
+
+| File | What it holds |
+|---|---|
+| `routes.py`, `schemas.py`, `models.py` | The API, what it sends, and the tables |
+| `service.py` | Chats, starting and saving a reply, and the "Place order" button |
+| `turn.py` | The state of one reply while it is being made |
+| `agent.py` | The agent, and `GuardedTools`, which applies our rules around every tool call |
+| `guard.py` | When an order is allowed, and what a chat's rules forbid |
+| `rules.py` | Saves the allergies and diets said in a chat |
+| `tools.py` | Genie's own tools: cards, a question, and noting an allergy |
+| `prompt.py`, `labels.py` | What the model is told, and what the user sees while it works |
+| `history.py` | Saves a conversation so that a model can continue it |
+| `llm.py` | Connects to the models in the settings |
+
+**A reply, step by step**
+
+1. `start_reply` saves the message, marks the chat as replying, and starts a background task. A second message is refused until it ends. The mark runs out by itself if the app crashes.
+2. The model answers, calling tools. They run one at a time and in order, at most 15 for each message.
+3. `Turn.send` streams each event, and keeps those that belong in the saved chat. Bills, cards, cart changes and orders come only from real tool results, never from the model's words.
+4. The reply is saved, and only then does `done` go out.
+
+**Placing an order:** `why_not_order` in `guard.py` decides. [Decision 29](../DESIGN_DECISIONS.md) lists the rules. Genie never sends `confirmed_again`, and the button's route passes `allow_large=True` but never `allow_unsafe`.
+
+**Stopping:** closing the connection stops the reply. A running tool finishes first, so an order or cart change is never cut in half, and its result is always saved.
+
+**If a model fails:** the fallback answers, but only if the first model hadn't started. Otherwise the user sees an error and can try again. Nothing is ever done twice.
+
+**Allergies in the chat:** they come from `note_diet_or_allergy`, or from `avoid_allergens` in a search. `veg_only` in a search isn't taken as a diet, because "something veg" is often just a wish.
+
 ## Rules
 
 | # | Rule | Checked by |
@@ -175,7 +209,7 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 | 1 | Routes only handle requests and responses. Business rules live in services, so the web app, MCP server and Genie can't bypass them. | Review |
 | 2 | Services never import FastAPI, so the MCP server can call them directly. | import-linter |
 | 3 | A feature uses another feature through its service, never by querying its tables. | Review |
-| 4 | Dependencies go one way: `mcp` -> `orders` -> `cart` and `search` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
+| 4 | Dependencies go one way: `genie` -> `mcp` -> `orders` -> `cart` and `search` -> `pricing` -> `catalog` -> `locations`. Nothing points back. | import-linter |
 | 5 | Routes require login unless they are explicitly marked public. | Tests |
 | 6 | Service functions for private data take a `user_id`, and their queries filter by it. | Tests |
 | 7 | Diet and allergen rules exist only in `safety/`. | Review |
