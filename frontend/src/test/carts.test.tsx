@@ -62,16 +62,14 @@ test('changing a cart keeps the restaurants in place', async () => {
   expect(within(list).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/cart/R003', '/cart/R007'])
 })
 
-test('checkout previews the restaurant in the address, with or without a coupon', async () => {
+test('checkout previews the restaurant in the address', async () => {
   const { sent, router } = openApp('/checkout/R007', {
     ...both,
     'POST /orders/preview': () => ({ body: previewOf('a', 119) }),
     'POST /orders': () => ({ status: 201, body: orderOf('o1') }),
     'GET /orders/o1': () => ({ body: orderOf('o1') }),
   })
-  await userEvent.type(await screen.findByRole('textbox', { name: 'Coupon code' }), 'HALF{Enter}')
-  await screen.findByText('HALF')
   await userEvent.click(await screen.findByRole('button', { name: /^Place order/ }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/orders/o1'))
-  expect(sent('POST /orders/preview')).toEqual([{ restaurant_id: 'R007' }, { restaurant_id: 'R007', coupon_code: 'HALF' }])
+  expect(sent('POST /orders/preview')).toEqual([{ restaurant_id: 'R007' }])
 })

@@ -19,6 +19,8 @@ We then fixed both failures, and [reran those two cases three times each](result
 
 Later that day we [gave each restaurant its own cart](../../DESIGN_DECISIONS.md), reran ten cases that use carts, and added two new ones: `two_carts` and `leftover_cart`. All of them pass, after one fix below.
 
+Coupons were [turned off](../../DESIGN_DECISIONS.md) after these runs. `coupon_yes` was replaced by `asks_for_coupon`.
+
 ## What failed, and what we changed
 
 | Case | What happened | What we changed | After |

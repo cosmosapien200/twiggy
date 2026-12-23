@@ -99,6 +99,7 @@ Bill: `total = items + delivery fee - discount`.
 - **Scope:** all orders, chosen restaurants or chosen dishes. A dish offer only discounts those dishes.
 - **Conditions:** minimum order, start and end dates, and uses per user. The minimum is compared with the whole cart's item total, before discounts and delivery.
 - **One offer per order.** A coupon code is given when previewing. Without one, the automatic offer that saves the most applies. A preview lists the coupons that would lower that bill in `cheaper_coupons`, so every running coupon code is public.
+- **Coupons are off for now.** `COUPONS_ENABLED` in `pricing/service.py` stops them from being listed or accepted, and the web app has the same switch in `lib/offers.ts`. The MCP tools don't mention coupons at all. Tests turn the switch on to keep the code working. Automatic offers still apply, though the current data has none.
 - **Budgets** are compared with the bill's total, so they include the delivery fee and any discount.
 
 `make_bill` in `pricing/service.py` works out every bill, for search totals and previews alike.

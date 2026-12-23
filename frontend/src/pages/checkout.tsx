@@ -9,7 +9,7 @@ import { ErrorState, Loading, Notice, PageTitle } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { useCartActions } from '@/features/cart-actions-context'
 import { TextField } from '@/features/profile-fields'
-import { couponsToTry, forgetCoupon, savedCoupon } from '@/lib/offers'
+import { COUPONS_ENABLED, couponsToTry, forgetCoupon, savedCoupon } from '@/lib/offers'
 import { rupees } from '@/lib/format'
 
 type Phase =
@@ -247,7 +247,7 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
           <h2 id="your-order" className="border-b-2 border-foreground/80 pb-2 text-xl font-bold">{preview.restaurant}</h2>
           <OrderLines lines={preview.items} />
         </section>
-        <CouponForm checkout={checkout} />
+        {COUPONS_ENABLED && <CouponForm checkout={checkout} />}
       </div>
 
       <section aria-label="Bill" className="h-fit space-y-4 rounded-xl bg-turmeric-soft p-5 lg:sticky lg:top-22">

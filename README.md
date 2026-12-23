@@ -90,7 +90,7 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 | `add_to_cart` | Add a dish to its restaurant's cart |
 | `update_cart_item` | Change a quantity, or remove a dish with 0 |
 | `view_cart` | Show the cart changed last, and list those at other restaurants |
-| `preview_order` | Show one cart's final bill, any coupons that would lower it, and return a confirmation id |
+| `preview_order` | Show one cart's final bill, and return a confirmation id |
 | `place_order` | Place the order, using that id |
 | `track_order` | Show an order's status |
 | `list_orders` | Show past orders, for requests like "order my usual" |

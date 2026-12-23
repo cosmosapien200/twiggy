@@ -43,24 +43,6 @@ test('an expired bill cannot be placed', async () => {
   expect(screen.queryByRole('button', { name: /^Place order/ })).toBeNull()
 })
 
-test('a refused coupon keeps the bill, and a worse one says so', async () => {
-  openApp('/checkout/R007', {
-    [preview]: (body) => {
-      if (!body?.coupon_code) return { body: previewOf('a', 119) }
-      if (body.coupon_code === 'WORSE') return { body: previewOf('b', 130) }
-      return { status: 422, body: { detail: 'No such coupon' } }
-    },
-  })
-  await placeButton()
-  const input = screen.getByRole('textbox', { name: 'Coupon code' })
-  await userEvent.type(input, 'NOPE{Enter}')
-  expect(await screen.findByText('No such coupon')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Place order · ₹119' })).toBeEnabled()
-  await userEvent.clear(input)
-  await userEvent.type(input, 'WORSE{Enter}')
-  expect(await screen.findByText(/went up from ₹119 to ₹130/)).toBeVisible()
-})
-
 test('a lost reply is checked against the order list, never sent again', async () => {
   let placed = false
   const { sent, router } = openApp('/checkout/R007', {

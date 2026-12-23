@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.cart.schemas import CartOutput
-from app.orders.schemas import BillOutput, CouponOption, OrderLine, OrderOutput, PreviewOutput
+from app.orders.schemas import BillOutput, OrderLine, OrderOutput, PreviewOutput
 from app.orders.status import OrderStatus
 from app.profile.schemas import ProfileOutput
 from app.safety.types import Allergen, Diet, FoodType
@@ -203,9 +203,6 @@ class AgentPreview(BaseModel):
     eta_minutes: int
     over_default_budget: bool = Field(description="If true, tell the user")
     is_large: bool = Field(description="Above ₹2,000: the user must say yes twice")
-    cheaper_coupons: list[CouponOption] = Field(
-        description="Coupons that would lower this bill, with the new total in rupees"
-    )
 
     @classmethod
     def of(cls, preview: PreviewOutput) -> Self:

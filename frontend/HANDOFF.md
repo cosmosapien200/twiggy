@@ -266,14 +266,13 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   "eta_minutes": 26,
   "over_default_budget": true,
   "is_large": false,
-  "cheaper_coupons": [
-    { "code": "TWIGGY50", "title": "50% off up to ₹100 on orders of ₹149 or more", "total": 338.0 }
-  ]
+  "cheaper_coupons": []
 }
 ```
 
 - A confirmation id works once, lasts 10 minutes, and stops working if the cart, address or delivery fee changes. If placing returns 409, show the message and make a new preview. **Never place the new one automatically**: the bill may be different, so the user must confirm it.
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
+- **Coupons are off for now.** `cheaper_coupons` is always empty, and any `coupon_code` gets a 422. The web app hides them with `COUPONS_ENABLED` in `src/lib/offers.ts`. The next point applies when they are back.
 - Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. `cheaper_coupons` lists those that would lower this bill, cheapest first, with the new total. One with `works_once` can't be used on a second cart. No endpoint lists every coupon. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
 - `over_default_budget` is only a notice. It doesn't block the order.
 - `is_large` means the total is above ₹2,000. AI agents must then ask the user twice. Pressing "Place order" here is enough.
@@ -326,11 +325,11 @@ There are no error codes, so don't make decisions by matching the text in `detai
 | Screen | Must handle |
 |---|---|
 | Welcome | Sign up, log in, continue as guest |
-| Home | Dish pictures, last order, coupons, restaurants nearby |
+| Home | Dish pictures, last order, restaurants nearby |
 | Results | Filters, sorting, no results, unsafe switch and tags |
 | Menu | Closed or too far, unsafe tags, unconfirmed allergens |
 | Cart | Empty, quantities, a dish that needs confirming, a closed restaurant |
-| Checkout | Full bill, coupon, warnings, over budget, expired preview |
+| Checkout | Full bill, warnings, over budget, expired preview |
 | Tracking | Every status, cancelling, demo speed note |
 | Orders | Past orders, none yet |
 | Profile | Every field, with allergies easy to find and change |

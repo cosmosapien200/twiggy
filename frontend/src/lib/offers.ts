@@ -1,5 +1,8 @@
 import type { Cart } from '@/api/types'
 
+/** Off for now, like the backend's own switch in pricing/service.py. See decision 26. */
+export const COUPONS_ENABLED: boolean = false
+
 // No endpoint lists the coupons, so they are copied from HANDOFF.md. Checkout decides what applies.
 // `offer` is how a bill names a coupon that works once, to tell whether it has been used.
 export const COUPONS = [
