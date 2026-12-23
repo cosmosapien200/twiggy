@@ -66,14 +66,14 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 | `locations` | `cities` | The initial migration adds a starting set |
 | `catalog` | `restaurants`, `dishes`, `dish_allergens` | Ids are the dataset's, such as `R001` and `D0001`. Names and descriptions are untrusted text |
 | `pricing` | `delivery_fee_tiers`, `offers`, `offer_restaurants`, `offer_dishes` | See below |
-| `cart` | `carts`, `cart_items` | One cart per user, from one restaurant at a time |
+| `cart` | `carts`, `cart_items` | One cart per user and restaurant. An emptied cart stays, so its version never repeats |
 | `orders` | `order_previews`, `order_preview_items`, `orders` | A preview's id is the confirmation id. An order is a confirmed preview |
 
 - **Money** is stored in paise as whole numbers, in columns ending in `_paise`.
 - **Allergens** can only be labels from `Allergen` in `safety/types.py`, so "peanut" and "peanuts" can't both exist. If a dish's `allergens_known` is false, its list may be incomplete, which is unsafe for anyone with allergies.
 - **Order status** isn't a column. It is worked out from the stage times saved when the order is placed.
 - **Second question:** `order_previews.asked_again_at` records that an agent was told to ask the user again about a large order.
-- **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry, that the cart hasn't changed (using `cart_version`), and that the address and fee still match.
+- **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry, that the cart hasn't changed (using `cart_id` and `cart_version`), and that the address and fee still match.
 
 ### Normalisation
 
@@ -83,7 +83,6 @@ The tables follow third normal form (3NF): each fact is stored once, and anythin
 |---|---|
 | Item total and final total | Preview items, delivery fee and discount |
 | Order items, bill and address | The confirmed preview |
-| A cart's restaurant | Its dishes |
 | A dish's cuisine | Its restaurant, unless the dish has its own |
 
 Two things look repeated on purpose:
@@ -115,11 +114,11 @@ Bill: `total = items + delivery fee - discount`.
 
 ### From cart to order
 
-1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability, one restaurant and close enough. The restaurant may be closed, so people can fill a cart before it opens. Only `is_open` decides that. Opening hours are just shown.
-2. **Preview:** the same check runs again, and the restaurant must be open. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
-3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed. The address and delivery fee must also still match the preview.
+1. **Add:** `_check` in `cart/service.py` applies every rule: diet, allergens, availability and close enough. The dish goes into its restaurant's cart, which is created if needed. The restaurant may be closed, so people can fill a cart before it opens. Only `is_open` decides that. Opening hours are just shown.
+2. **Preview:** one restaurant's cart at a time: the one asked for, or the one changed last. The same check runs again, and the restaurant must be open. The items, prices and bill are saved, and the preview's id is the confirmation id. It lasts 10 minutes.
+3. **Place:** the id must belong to the user, be unexpired and unused, and match the current cart version. The check runs a third time, in case the restaurant closed or the user's allergies changed. The address and delivery fee must also still match the preview, and its offer must not be used up: the user may have spent a single-use coupon on another cart since.
 
-Every cart change raises its `version`, which makes older previews unusable. Changes and orders lock the cart row, so simultaneous requests can't place an order twice. `tests/test_simultaneous_requests.py` checks this using separate database connections.
+Every cart change raises its `version`, which makes older previews of that cart unusable. Other carts' previews still work. Changes and orders lock the cart row, so simultaneous requests can't place an order twice. Orders with an offer also lock the user, so two carts can't both use its last use. `tests/test_simultaneous_requests.py` checks this using separate database connections.
 
 If a dish's price changes after the preview, the user pays the price they confirmed.
 
@@ -132,7 +131,7 @@ If a dish's price changes after the preview, the user pays the price they confir
 A dish is unsafe if it doesn't fit the user's diet, contains one of their allergens, or might. `why_unsafe` in `safety/rules.py` decides, and lists every reason. A dish might contain an allergen if its name or description mentions one that its list leaves out.
 
 - **Web app:** adding an unsafe dish fails with the `warning`. If the user accepts it, the web app sends the same text back in `accept_warning`, and it is saved in `cart_items.accepted_warning`. Every later check compares it with the current warning, so a new allergy needs a new confirmation. The order keeps the warning too.
-- **Agents:** service functions refuse unsafe dishes unless called with `allow_unsafe=True`. Only the web app's routes do that. The MCP server must never pass it. Without it, dishes the user accepted in the web app are refused too, because both share one cart.
+- **Agents:** service functions refuse unsafe dishes unless called with `allow_unsafe=True`. Only the web app's routes do that. The MCP server must never pass it. Without it, dishes the user accepted in the web app are refused too, because both share the same carts.
 
 ## MCP server
 
@@ -153,6 +152,7 @@ A dish is unsafe if it doesn't fit the user's diet, contains one of their allerg
 - **Allergens from the chat:** `avoid_allergens` adds to the profile's list for one search. Nothing an agent sends can remove a rule. `hidden_unsafe` and `hidden_reasons` let it explain why nothing was found.
 - **Empty searches:** the reply says why nothing was found and offers other safe dishes, from the same restaurant if one was named. With only an empty list, our local model couldn't tell a wrong word from food nobody sells, and guessed words for up to 69 calls.
 - **Unknown arguments:** the SDK drops them silently. `place_order` refuses them instead, because a model once sent it a coupon code and the user was charged more than they had agreed to.
+- **Several carts:** the cart tools return the cart that changed, with a short list of the others in `other_carts`. `preview_order` takes an optional `restaurant_id`.
 - **Repeating an order:** `list_orders` only shows past orders. The agent adds the dishes to the cart again, so today's prices and safety rules apply.
 
 ### Large orders

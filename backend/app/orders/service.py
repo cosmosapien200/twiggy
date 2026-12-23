@@ -6,7 +6,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.cart.service import CheckedCart, empty_after_order, lock_cart, lock_checked_cart
+from app.auth.models import User
+from app.cart.service import (
+    CheckedCart,
+    empty_after_order,
+    lock_cart_by_id,
+    lock_checked_cart,
+)
 from app.catalog.models import Restaurant
 from app.catalog.service import get_dishes
 from app.core import clock
@@ -33,17 +39,24 @@ LARGE_ORDER_PAISE = 200_000  # above this, an agent must ask the user a second t
 
 
 async def preview_order(
-    session: AsyncSession, user_id: UUID, coupon_code: str | None, *, allow_unsafe: bool = False
+    session: AsyncSession,
+    user_id: UUID,
+    coupon_code: str | None,
+    restaurant_id: str | None = None,
+    *,
+    allow_unsafe: bool = False,
 ) -> PreviewOutput:
     """Save exactly what the user is about to confirm, and return its confirmation id.
 
+    One restaurant's cart is ordered at a time. Without a restaurant_id, it is the one changed last.
     Only the web app may set allow_unsafe, here and in place_order.
     """
     now = clock.now()
-    cart = await lock_checked_cart(session, user_id, allow_unsafe=allow_unsafe)
+    cart = await lock_checked_cart(session, user_id, restaurant_id, allow_unsafe=allow_unsafe)
     bill = await _make_bill(session, user_id, cart, coupon_code)
     preview = OrderPreview(
         user_id=user_id,
+        cart_id=cart.id,
         cart_version=cart.version,
         delivery_address=cart.customer.address,
         delivery_fee_paise=bill.delivery_fee_paise,
@@ -71,6 +84,7 @@ async def preview_order(
         confirmation_id=preview.id,
         expires_at=preview.expires_at,
         restaurant=cart.restaurant.name,
+        restaurant_id=cart.restaurant.id,
         items=_lines(preview),
         bill=_bill(preview, bill.offer.title if bill.offer else None),
         delivery_address=preview.delivery_address,
@@ -114,10 +128,12 @@ async def place_order(
         raise ConflictError("This confirmation has expired. Preview the order again")
 
     # Two requests with the same id wait for each other here, so the second sees the first's order.
-    await lock_cart(session, user_id)
+    locked = await lock_cart_by_id(session, preview.cart_id)
     if await _is_used(session, confirmation_id):
         raise ConflictError("This order has already been placed")
-    cart = await lock_checked_cart(session, user_id, allow_unsafe=allow_unsafe)
+    cart = await lock_checked_cart(
+        session, user_id, locked.restaurant_id, allow_unsafe=allow_unsafe
+    )
     if cart.version != preview.cart_version:
         raise ConflictError("Your cart has changed. Preview the order again")
     # The order uses the preview's address and fee, so they must still be right.
@@ -141,9 +157,10 @@ async def place_order(
                 "sure, and wait for their reply"
             )
 
+    await _require_offer_left(session, user_id, preview)
     order = Order(user_id=user_id, preview_id=preview.id, **plan_stages(now))
     session.add(order)
-    await empty_after_order(session, user_id)
+    await empty_after_order(session, cart.id)
     await session.commit()
     return await get_order(session, user_id, order.id)
 
@@ -200,7 +217,12 @@ async def _find_cheaper_coupons(
             cheaper.append((with_coupon.total_paise, rule.offer))
     cheaper.sort(key=lambda option: (option[0], option[1].code))
     return [
-        CouponOption(code=offer.code, title=offer.title, total=rupees(total))
+        CouponOption(
+            code=offer.code,
+            title=offer.title,
+            total=rupees(total),
+            works_once=offer.max_uses_per_user == 1,
+        )
         for total, offer in cheaper
     ]
 
@@ -213,6 +235,16 @@ async def _require_applicable(
         reason = "You have already used it"
     if reason:
         raise ConflictError(f"You can't use coupon {rule.offer.code}. {reason}")
+
+
+async def _require_offer_left(session: AsyncSession, user_id: UUID, preview: OrderPreview) -> None:
+    """Stop an offer being used too often, by previewing two carts with it and ordering both."""
+    if preview.offer_id is None:
+        return
+    # Orders from the user's other carts wait here, so they can't both see the offer as unused.
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+    if await _is_used_up(session, user_id, await session.get_one(Offer, preview.offer_id)):
+        raise ConflictError("You have already used this bill's offer. Preview the order again")
 
 
 async def _is_used_up(session: AsyncSession, user_id: UUID, offer: Offer) -> bool:

@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { cartOf, emptyCart, openApp } from './app'
+import { cartOf, openApp } from './app'
 
-const add = 'POST /cart/items'
+const add = 'POST /carts/items'
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }))
 const popup = () => screen.findByRole('alertdialog')
 
@@ -34,7 +34,7 @@ test('cancelling the popup sends nothing, and Cancel has the focus', async () =>
 })
 
 test('accepting sends exactly the warning that was shown', async () => {
-  const { sent } = openApp('/restaurants/R007', { [add]: () => ({ body: cartOf('R007', 'Lotus House') }) })
+  const { sent } = openApp('/restaurants/R007', { [add]: () => ({ body: [cartOf('R007', 'Lotus House')] }) })
   await press('Add Peanut Salad')
   await press('Add anyway')
   await screen.findAllByRole('button', { name: 'One more Peanut Salad' })
@@ -54,34 +54,14 @@ test('a warning that changed is shown again instead of being accepted automatica
   expect(sent(add)).toHaveLength(1)
 })
 
-test('switching restaurants asks everything before clearing the old cart', async () => {
-  const { sent } = openApp('/restaurants/R007', {
-    'GET /cart': () => ({ body: cartOf('R003', 'Copper Table', { dish_id: 'D0009', name: 'Dosa', unsafe_reason: null }) }),
-    'DELETE /cart': () => ({ body: emptyCart }),
-    [add]: () => ({ body: cartOf('R007', 'Lotus House') }),
-  })
-  await screen.findAllByText('Dosa')
-  await press('Add Peanut Salad')
-  await press('Start new cart')
-  await press('Cancel')
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(sent('DELETE /cart')).toHaveLength(0)
-
-  await press('Add Peanut Salad')
-  await press('Start new cart')
-  await press('Add anyway')
-  await waitFor(() => expect(sent(add)).toHaveLength(1))
-  expect(sent('DELETE /cart')).toHaveLength(1)
-})
-
 test('a cart with an unconfirmed warning cannot go to checkout until it is confirmed', async () => {
   const { sent } = openApp('/cart', {
-    'GET /cart': () => ({ body: cartOf('R007', 'Lotus House', { quantity: 3, needs_confirmation: true }) }),
-    'PUT /cart/items/D0001': () => ({ body: cartOf('R007', 'Lotus House', { quantity: 3 }) }),
+    'GET /carts': () => ({ body: [cartOf('R007', 'Lotus House', { quantity: 3, needs_confirmation: true })] }),
+    'PUT /carts/items/D0001': () => ({ body: [cartOf('R007', 'Lotus House', { quantity: 3 })] }),
   })
   expect(await screen.findByRole('button', { name: 'Go to checkout' })).toBeDisabled()
   await press('Review warning for Peanut Salad')
   await press('Keep anyway')
   expect(await screen.findByRole('link', { name: 'Go to checkout' })).toBeVisible()
-  expect(sent('PUT /cart/items/D0001')).toEqual([{ quantity: 3, accept_warning: 'It contains peanut' }])
+  expect(sent('PUT /carts/items/D0001')).toEqual([{ quantity: 3, accept_warning: 'It contains peanut' }])
 })

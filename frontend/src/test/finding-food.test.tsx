@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
-import { cartOf, emptyCart, menu, openApp, orderOf } from './app'
+import { cartOf, menu, openApp, orderOf } from './app'
 
-const add = 'POST /cart/items'
+const add = 'POST /carts/items'
 
 test('a dish picture leads to the nearest restaurants that sell it', async () => {
   const { queries, router } = openApp('/', {})
@@ -59,31 +59,17 @@ test('ordering again still asks about an unsafe dish, and cancelling adds nothin
   expect(router.state.location.pathname).toBe('/')
 })
 
-test('ordering again keeps the current cart unless told otherwise', async () => {
-  const { sent } = openApp('/', {
-    'GET /orders': () => ({ body: [orderOf('o1')] }),
-    'GET /cart': () => ({ body: cartOf('R003', 'Copper Table', { dish_id: 'D0009' }) }),
-    'DELETE /cart': () => ({ body: emptyCart }),
-  })
-  await userEvent.click(await screen.findByRole('button', { name: 'Order again from Lotus House' }))
-  await screen.findByRole('alertdialog')
-  await userEvent.click(screen.getByRole('button', { name: /^(Keep|Cancel)/ }))
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Order again from Lotus House' })).toBeEnabled())
-  expect(sent('DELETE /cart')).toEqual([])
-  expect(sent(add)).toEqual([])
-})
-
 test('ordering again from a restaurant that is now too far away changes nothing', async () => {
   vi.spyOn(toast, 'error')
   const { sent } = openApp('/', {
     'GET /orders': () => ({ body: [orderOf('o1')] }),
-    'GET /cart': () => ({ body: cartOf('R003', 'Copper Table', { dish_id: 'D0009' }) }),
+    'GET /carts': () => ({ body: [cartOf('R003', 'Copper Table', { dish_id: 'D0009' })] }),
     'GET /restaurants/R007/menu': () => ({ body: { ...menu, restaurant: { ...menu.restaurant, delivery_fee: null } } }),
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Order again from Lotus House' }))
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('too far away')))
   expect(screen.queryByRole('alertdialog')).toBeNull()
-  expect(sent('DELETE /cart')).toEqual([])
+  expect(sent(add)).toEqual([])
 })
 
 test("a menu's banner leaves out dishes that don't suit the person", async () => {

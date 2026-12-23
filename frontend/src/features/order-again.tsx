@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { messageOf } from '@/api/client'
-import { cartQuery, menuQuery, queryClient } from '@/api/queries'
+import { cartAt, cartsQuery, menuQuery, queryClient } from '@/api/queries'
 import type { Order } from '@/api/types'
 import { DishArt } from '@/components/dish-art'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import { useCartActions } from './cart-actions-context'
 
 /**
  * Puts a past order's dishes back in the cart. Each goes through the same path as the "Add" button,
- * so an unsafe dish or a different restaurant still asks first. Prices are today's.
+ * so an unsafe dish still asks first. Prices are today's.
  */
 export function OrderAgainButton({ order, className }: { order: Order; className?: string }) {
   const { add, setQuantity } = useCartActions()
@@ -23,9 +23,8 @@ export function OrderAgainButton({ order, className }: { order: Order; className
     setBusy(true)
     try {
       const { restaurant, dishes } = await queryClient.fetchQuery(menuQuery(order.restaurant_id))
-      // Check first, so that nobody clears a cart for a restaurant that can't deliver.
       if (restaurant.delivery_fee === null) return void toast.error(`${restaurant.name} is too far away to deliver to you now.`)
-      const inCart = () => queryClient.getQueryData(cartQuery.queryKey)
+      const inCart = () => cartAt(queryClient.getQueryData(cartsQuery.queryKey), restaurant.id)
       const missing: string[] = []
       let added = false
       const dishOf = (id: string) => dishes.find((dish) => dish.id === id)
@@ -38,17 +37,12 @@ export function OrderAgainButton({ order, className }: { order: Order; className
           continue
         }
         const before = inCart()?.items.find((item) => item.dish_id === dish_id)?.quantity ?? 0
-        const ok = before >= quantity || (await add(dish, restaurant))
-        if (ok) {
-          added = true
-          if (quantity > before + 1) await setQuantity({ dish_id, name }, quantity)
-        }
-        // They kept the cart they already had from somewhere else.
-        const current = inCart()?.restaurant
-        if (!ok && current && current.id !== restaurant.id) return
+        if (before < quantity && !(await add(dish))) continue
+        added = true
+        if (quantity > before + 1) await setQuantity({ dish_id, name }, quantity)
       }
       if (missing.length) toast.info(`Not on the menu any more: ${missing.join(', ')}`)
-      if (added) void navigate('/cart')
+      if (added) void navigate(`/cart/${restaurant.id}`)
     } catch (error) {
       toast.error(messageOf(error))
     } finally {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, messageOf, request, serverNow } from '@/api/client'
-import { cartQuery, ordersQuery, queryClient, refreshCart, useCart, useProfile } from '@/api/queries'
+import { cartAt, cartsQuery, ordersQuery, queryClient, refreshCarts, useCarts, useProfile } from '@/api/queries'
 import type { Order, Preview } from '@/api/types'
 import { BillSummary, OrderLines } from '@/components/bill'
 import { UnsafeTag } from '@/components/food'
@@ -22,7 +22,7 @@ type Phase =
  * Preview, then place. A bill is only ever placed by pressing the button under it: when anything
  * changes, a new preview replaces it and the user has to press again.
  */
-function useCheckout() {
+function useCheckout(restaurantId: string) {
   const navigate = useNavigate()
   const { confirmAgain } = useCartActions()
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -40,17 +40,17 @@ function useCheckout() {
       for (;;) {
         try {
           return await request<Preview>('POST', '/orders/preview', {
-            body: code ? { coupon_code: code } : {},
+            body: { restaurant_id: restaurantId, coupon_code: code ?? undefined },
           })
         } catch (problem) {
           if (!(problem instanceof ApiError) || !problem.unsafe) throw problem
           const { dishId, warning } = problem.unsafe
-          const item = (await refreshCart()).items.find(({ dish_id }) => dish_id === dishId)
+          const item = cartAt(await refreshCarts(), restaurantId)?.items.find(({ dish_id }) => dish_id === dishId)
           if (!item || !(await confirmAgain(item, warning))) throw problem
         }
       }
     },
-    [confirmAgain],
+    [confirmAgain, restaurantId],
   )
 
   const show = useCallback((next: Preview, code: string | null) => {
@@ -76,7 +76,7 @@ function useCheckout() {
         setError(problem)
         return false
       } finally {
-        void queryClient.invalidateQueries({ queryKey: cartQuery.queryKey })
+        void queryClient.invalidateQueries({ queryKey: cartsQuery.queryKey })
         setPhase('idle')
       }
       return true
@@ -121,7 +121,7 @@ function useCheckout() {
   const finish = (order: Order) => {
     forgetCoupon()
     queryClient.setQueryData(['order', order.id], order)
-    void queryClient.invalidateQueries({ queryKey: cartQuery.queryKey })
+    void queryClient.invalidateQueries({ queryKey: cartsQuery.queryKey })
     void queryClient.invalidateQueries({ queryKey: ordersQuery.queryKey })
     void navigate(`/orders/${order.id}`, { replace: true })
   }
@@ -133,10 +133,10 @@ function useCheckout() {
       const known = knownOrders.current
       const placed = known && orders.find(({ id }) => !known.has(id))
       if (placed) return finish(placed)
-      if (!known && orders.length > 0) {
+      const latest = orders.find((order) => order.restaurant_id === restaurantId)
+      if (!known && latest) {
         // We can't tell a new order from an old one, but an emptied cart means it went through.
-        const cart = await refreshCart()
-        if (cart.items.length === 0) return finish(orders[0])
+        if (!cartAt(await refreshCarts(), restaurantId)) return finish(latest)
       }
       setNotice("The connection dropped, but we checked and your order wasn't placed. You can try again.")
       setPhase('idle')
@@ -177,11 +177,17 @@ function useCheckout() {
     }
   }
 
-  return { preview, coupon, phase, error, notice, couponError, renew: () => renew(coupon), applyCoupon, place, checkAgain }
+  return { restaurantId, preview, coupon, phase, error, notice, couponError, renew: () => renew(coupon), applyCoupon, place, checkAgain }
 }
 
+/** Each restaurant's cart is its own order, so the page starts afresh for another one. */
 export function CheckoutPage() {
-  const checkout = useCheckout()
+  const { restaurantId = '' } = useParams()
+  return <Checkout key={restaurantId} restaurantId={restaurantId} />
+}
+
+function Checkout({ restaurantId }: { restaurantId: string }) {
+  const checkout = useCheckout(restaurantId)
   const { preview, phase, error, notice } = checkout
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -195,7 +201,7 @@ export function CheckoutPage() {
             title="This can't be ordered yet"
             error={error}
             onRetry={() => void checkout.renew()}
-            action={<Button variant="outline" asChild><Link to="/cart">Back to cart</Link></Button>}
+            action={<Button variant="outline" asChild><Link to={`/cart/${restaurantId}`}>Back to cart</Link></Button>}
           />
         </div>
       ) : (
@@ -233,7 +239,7 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
           {profile && profile.address === null && (
             <Notice className="mt-3">
               We only have your city.{' '}
-              <Link to="/profile?next=/checkout#address" className="font-bold underline underline-offset-4">Add your full address</Link>
+              <Link to={`/profile?next=/checkout/${checkout.restaurantId}#address`} className="font-bold underline underline-offset-4">Add your full address</Link>
             </Notice>
           )}
         </section>
@@ -295,8 +301,8 @@ function Bill({ checkout, preview }: { checkout: ReturnType<typeof useCheckout>;
 function CouponForm({ checkout }: { checkout: ReturnType<typeof useCheckout> }) {
   const { coupon, couponError, phase } = checkout
   const [code, setCode] = useState(savedCoupon)
-  const { data: cart } = useCart()
-  const ideas = couponsToTry(cart).filter((idea) => idea.code !== code)
+  const { data: carts } = useCarts()
+  const ideas = couponsToTry(cartAt(carts, checkout.restaurantId)).filter((idea) => idea.code !== code)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (code.trim()) void checkout.applyCoupon(code.trim())

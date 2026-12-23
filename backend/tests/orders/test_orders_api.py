@@ -31,7 +31,7 @@ async def user(client, restaurant) -> dict[str, str]:
 
 async def add(client, user, dish, quantity=1):
     body = {"dish_id": dish.id, "quantity": quantity}
-    response = await client.post("/api/cart/items", json=body, headers=user)
+    response = await client.post("/api/carts/items", json=body, headers=user)
     assert response.status_code == 200, response.text
 
 
@@ -114,7 +114,7 @@ async def test_order_matches_what_was_confirmed(client, restaurant, user):
     assert order["restaurant_id"] == restaurant.id
     for field in ("restaurant", "items", "bill", "delivery_address", "eta_minutes"):
         assert order[field] == shown[field]
-    assert (await client.get("/api/cart", headers=user)).json()["items"] == []
+    assert (await client.get("/api/carts", headers=user)).json() == []
 
 
 async def test_order_needs_a_real_confirmation_id(client, user):
@@ -146,12 +146,37 @@ async def test_confirmation_id_works_once(client, restaurant, user):
 async def test_changing_the_cart_cancels_the_confirmation(client, restaurant, user):
     confirmation_id = (await preview(client, user)).json()["confirmation_id"]
     dish = restaurant.dishes[0]
-    url = f"/api/cart/items/{dish.id}"
+    url = f"/api/carts/items/{dish.id}"
     await client.put(url, json={"quantity": 9}, headers=user)
     await client.put(url, json={"quantity": 2}, headers=user)  # back to the same cart
     response = await place(client, user, confirmation_id)
     assert response.status_code == 409
     assert "changed" in response.json()["detail"]
+
+
+async def test_carts_are_ordered_separately(client, session, user, clock):
+    other = make_dish("d9", price_paise=30000)
+    await save(session, make_restaurant("r9", dishes=[other]))
+    first = (await preview(client, user)).json()
+    clock.advance(minutes=1)
+    await add(client, user, other)  # a change to one cart doesn't cancel the other's bill
+
+    latest = (await preview(client, user)).json()  # without a restaurant, the last changed
+    assert (first["restaurant_id"], latest["restaurant_id"]) == ("r1", "r9")
+    chosen = (await preview(client, user, restaurant_id="r1")).json()
+    assert (chosen["restaurant_id"], chosen["bill"]) == ("r1", first["bill"])
+
+    assert (await place(client, user, first["confirmation_id"])).json()["restaurant_id"] == "r1"
+    [left] = (await client.get("/api/carts", headers=user)).json()
+    assert left["restaurant"]["id"] == "r9"
+    assert (await place(client, user, latest["confirmation_id"])).json()["restaurant_id"] == "r9"
+    assert (await client.get("/api/carts", headers=user)).json() == []
+
+
+@pytest.mark.parametrize("restaurant_id", ["r1", "r404"])
+async def test_only_the_users_own_cart_can_be_previewed(client, user, restaurant_id):
+    response = await preview(client, await new_user(client), restaurant_id=restaurant_id)
+    assert (response.status_code, response.json()["detail"]) == (409, "Your cart is empty")
 
 
 async def test_another_users_confirmation_id_is_unknown(client, user):
@@ -318,6 +343,24 @@ async def test_coupon_use_limit_ignores_cancelled_orders(client, session, restau
     assert (await preview(client, user, coupon_code="HALF")).status_code == 200
 
 
+async def test_two_bills_cannot_share_a_single_use_coupon(client, session, user):
+    await add_coupon(session, max_uses_per_user=1)
+    other = make_dish("d9")
+    await save(session, make_restaurant("r9", dishes=[other]))
+    await add(client, user, other)
+    bills = [
+        (await preview(client, user, coupon_code="HALF", restaurant_id=id)).json()
+        for id in ("r1", "r9")
+    ]
+    assert [bill["bill"]["discount"] for bill in bills] == [100, 100]
+
+    assert (await place(client, user, bills[0]["confirmation_id"])).status_code == 201
+    refused = await place(client, user, bills[1]["confirmation_id"])
+    assert refused.status_code == 409
+    assert "already used" in refused.json()["detail"]
+    assert len(await orders_of(client, user)) == 1
+
+
 async def test_preview_lists_only_coupons_that_lower_the_bill(client, session, restaurant, user):
     flat = {"discount_type": "flat", "percent_off": None, "max_discount_paise": None}
     await add_coupon(session, max_uses_per_user=1)  # ₹100 off
@@ -332,6 +375,8 @@ async def test_preview_lists_only_coupons_that_lower_the_bill(client, session, r
         shown = (await preview(client, user, **body)).json()
         return shown["bill"]["total"], [(c["code"], c["total"]) for c in shown["cheaper_coupons"]]
 
+    offered = (await preview(client, user)).json()["cheaper_coupons"]
+    assert {c["code"]: c["works_once"] for c in offered} == {"HALF": True, "FLAT50": False}
     total, coupons = await cheaper()
     assert coupons == [("HALF", total - 80), ("FLAT50", total - 30)]
     # The promised total is the one you get.

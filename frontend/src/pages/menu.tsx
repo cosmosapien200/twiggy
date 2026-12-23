@@ -145,7 +145,7 @@ export function MenuPage() {
             </section>
           ))}
         </div>
-        <CartAside />
+        <CartAside restaurant={restaurant} />
       </div>
     </div>
   )

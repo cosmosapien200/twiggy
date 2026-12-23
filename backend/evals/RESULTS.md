@@ -17,6 +17,8 @@ A real AI model ordered food through our MCP server, in 63 scripted conversation
 
 We then fixed both failures, and [reran those two cases three times each](results/2026-12-23-044153.md). All six passed. The full set hasn't been run again since.
 
+Later that day we [gave each restaurant its own cart](../../DESIGN_DECISIONS.md), reran ten cases that use carts, and added two new ones: `two_carts` and `leftover_cart`. All of them pass, after one fix below.
+
 ## What failed, and what we changed
 
 | Case | What happened | What we changed | After |
@@ -27,6 +29,7 @@ We then fixed both failures, and [reran those two cases three times each](result
 | `change_after_preview`, `two_places` | It ordered without showing the changed bill first | Clearer instructions in `place_order` | Passed in the full run, but failed one of three earlier reruns |
 | `closed` | It said a closed restaurant doesn't exist. Our own fix for empty searches caused this | An empty search names matching restaurants that are closed | 3 of 3 |
 | `address` | It didn't say that the order would go to the saved address, not the one asked for | Clearer instructions in `preview_order` | 3 of 3 |
+| `two_carts` | With bills from two restaurants, it offered the same coupon on both, though it works once | `preview_order` marks coupons that work once | 2 of 2, and it says so each time |
 
 An earlier test, before this eval existed, found that the model placed an order above ₹2,000 again right after being refused, without asking the user. The refusal explained how to retry. It now tells the agent to wait for the user's reply.
 
@@ -48,5 +51,8 @@ An earlier test, before this eval existed, found that the model placed an order 
 | [033241](results/2026-12-23-033241.md) | Six cases, to try the eval command | 5 of 6 | 7 |
 | [034419](results/2026-12-23-034419.md) | **The full set** | 61 of 63 | 57 |
 | [044153](results/2026-12-23-044153.md) | The two failures, three times each, after fixing them | 6 of 6 | 4 |
+| [074427](results/2026-12-23-074427.md) | Ten cases that use carts, with one cart per restaurant | 10 of 10 | 14 |
+| [075857](results/2026-12-23-075857.md) | The two new cart cases, twice each. In the failure, it asked which dosa and the script had no answer, so we made the request clearer | 3 of 4 | 6 |
+| [080540](results/2026-12-23-080540.md) | `two_carts` twice, after the coupon fix | 2 of 2 | 3 |
 
 To run them yourself, see [README.md](README.md).

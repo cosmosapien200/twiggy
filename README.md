@@ -87,10 +87,10 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 |---|---|
 | `search_restaurants` | Find dishes the user can safely order, or say why there are none and suggest others |
 | `get_menu` | Show a full menu, marking unsafe dishes |
-| `add_to_cart` | Add a dish |
+| `add_to_cart` | Add a dish to its restaurant's cart |
 | `update_cart_item` | Change a quantity, or remove a dish with 0 |
-| `view_cart` | Show the cart |
-| `preview_order` | Show the final bill, any coupons that would lower it, and return a confirmation id |
+| `view_cart` | Show the cart changed last, and list those at other restaurants |
+| `preview_order` | Show one cart's final bill, any coupons that would lower it, and return a confirmation id |
 | `place_order` | Place the order, using that id |
 | `track_order` | Show an order's status |
 | `list_orders` | Show past orders, for requests like "order my usual" |
@@ -101,7 +101,7 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 These are in code, so no prompt can switch them off:
 
 - **Unsafe food:** a dish that breaks the user's diet or may contain their allergens can't be added or ordered.
-- **Confirmation:** an order needs a confirmation id from a preview. It lasts 10 minutes, works once, and stops working if the cart changes.
+- **Confirmation:** an order needs a confirmation id from a preview. It lasts 10 minutes, works once, and stops working if the cart changes. Each restaurant's cart is a separate order.
 - **Large orders:** above ₹2,000, the user is asked a second time. Apps that can show a popup, such as opencode, ask in a popup, and only the user's answer there counts.
 - **Hidden instructions:** some restaurant descriptions contain text written to trick agents. The tools never return descriptions.
 

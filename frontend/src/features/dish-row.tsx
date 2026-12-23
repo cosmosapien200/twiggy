@@ -1,7 +1,7 @@
 import { cn } from 'cn'
 import { LoaderCircle, Minus, Plus, Star, Trash2 } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
-import { useCart } from '@/api/queries'
+import { cartAt, useCarts } from '@/api/queries'
 import type { Dish, Restaurant } from '@/api/types'
 import { DishArt } from '@/components/dish-art'
 import { FoodMark, Spice, UnsafeTag } from '@/components/food'
@@ -61,10 +61,10 @@ export function Rating({ value }: { value: number }) {
 function DishControl({
   dish, restaurant, disabled,
 }: { dish: Dish; restaurant: Restaurant; disabled: boolean }) {
-  const { data: cart } = useCart()
+  const { data: carts } = useCarts()
   const { add, busyDishes } = useCartActions()
   const container = useRef<HTMLDivElement>(null)
-  const quantity = cart?.items.find((item) => item.dish_id === dish.id)?.quantity ?? 0
+  const quantity = cartAt(carts, restaurant.id)?.items.find((item) => item.dish_id === dish.id)?.quantity ?? 0
 
   // Swapping "Add" for the stepper (or back) removes the focused button, so move focus along.
   const inCart = quantity > 0
@@ -90,7 +90,7 @@ function DishControl({
           disabled={disabled}
           aria-disabled={busy}
           aria-label={`Add ${dish.name}`}
-          onClick={() => void add(dish, restaurant)}
+          onClick={() => void add(dish)}
         >
           {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : 'Add'}
         </Button>

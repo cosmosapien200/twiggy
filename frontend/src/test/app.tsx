@@ -11,7 +11,7 @@ type Reply = { status?: number; body?: unknown } | 'offline'
 type Handler = (body: Record<string, unknown> | null) => Reply
 export interface Call { route: string; body: Record<string, unknown> | null }
 
-/** Render the real app against a scripted API. Routes look like "POST /cart/items". */
+/** Render the real app against a scripted API. Routes look like "POST /carts/items". */
 export function openApp(path: string, routes: Record<string, Handler>) {
   const calls: Call[] = []
   const queries: string[] = []
@@ -32,8 +32,6 @@ export function openApp(path: string, routes: Record<string, Handler>) {
   const sent = (route: string) => calls.filter((call) => call.route === route).map(({ body }) => body)
   return { sent, queries, router: memory }
 }
-
-export const emptyCart: Cart = { restaurant: null, items: [], item_total: 0 }
 
 export const cartOf = (restaurantId: string, name: string, item: Partial<Cart['items'][0]> = {}): Cart => ({
   restaurant: { id: restaurantId, name, is_open: true },
@@ -61,7 +59,7 @@ export const menu: Menu = {
 
 export const previewOf = (id: string, total: number, minutes = 10): Preview => ({
   confirmation_id: id, expires_at: new Date(Date.now() + minutes * 60_000).toISOString(),
-  restaurant: 'Lotus House',
+  restaurant: 'Lotus House', restaurant_id: 'R007',
   items: [{ dish_id: 'D0001', name: 'Peanut Salad', quantity: 1, unit_price: 100, line_total: 100, warning: 'It contains peanut' }],
   bill: { item_total: 100, delivery_fee: 19, discount: 0, offer: null, total },
   delivery_address: 'Bengaluru', eta_minutes: 20, over_default_budget: false, is_large: false, cheaper_coupons: [],
@@ -74,7 +72,7 @@ export const resultOf = (): SearchResult => ({
 })
 
 const defaults: Record<string, Handler> = {
-  'GET /cart': () => ({ body: emptyCart }),
+  'GET /carts': () => ({ body: [] }),
   'GET /orders': () => ({ body: [] }),
   'GET /restaurants/dish-types': () => ({ body: [{ name: 'Salad', restaurants: 1 }] }),
   'GET /restaurants': () => ({ body: { results: [resultOf()], matching_restaurants: 1, hidden_unsafe: 0, hidden_reasons: [] } }),

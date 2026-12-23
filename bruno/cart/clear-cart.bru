@@ -5,7 +5,7 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/api/cart
+  url: {{baseUrl}}/api/carts/{{restaurantId}}
   body: none
   auth: bearer
 }
@@ -15,5 +15,6 @@ auth:bearer {
 }
 
 docs {
-  Private. Empties the cart and returns the now-empty cart.
+  Private. Empties the cart at one restaurant, and returns the carts that are left.
+  Uses the restaurantId saved by "Search restaurants".
 }

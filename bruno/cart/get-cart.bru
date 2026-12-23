@@ -1,11 +1,11 @@
 meta {
-  name: Get cart
+  name: Get carts
   type: http
   seq: 1
 }
 
 get {
-  url: {{baseUrl}}/api/cart
+  url: {{baseUrl}}/api/carts
   body: none
   auth: bearer
 }
@@ -15,6 +15,6 @@ auth:bearer {
 }
 
 docs {
-  Private. Shows the current cart: restaurant, items and item total (before
-  delivery and offers). restaurant is null when the cart is empty.
+  Private. Lists the user's carts, one for each restaurant, the last changed first: restaurant,
+  items and item total (before delivery and offers). Empty carts are left out.
 }

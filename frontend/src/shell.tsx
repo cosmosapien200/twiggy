@@ -4,11 +4,11 @@ import { useId } from 'react'
 import {
   Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useSearchParams,
 } from 'react-router'
-import { useCart, useProfile } from './api/queries'
+import { cartAt, useCarts, useProfile } from './api/queries'
 import { Logo } from './components/twig'
 import { CartActionsProvider } from './features/cart-actions'
 import { useDebouncedInput } from './features/filters'
-import { countItems, plural, rupees } from './lib/format'
+import { countItems, plural, rupees, totalOf } from './lib/format'
 import { useSession } from './lib/session'
 
 const TABS = [
@@ -115,36 +115,40 @@ function SearchBox({ className }: { className?: string }) {
 }
 
 function CartLink() {
-  const { data: cart } = useCart()
-  const count = countItems(cart)
+  const { data: carts = [] } = useCarts()
+  const count = countItems(carts)
   return (
     <Link to="/cart" className="ml-1 flex h-11 items-center gap-2 rounded-full bg-foreground px-4.5 font-bold text-background tabular-nums">
       <ShoppingBag className="size-5" aria-hidden />
-      {count > 0 ? <><span className="sr-only">Cart, </span>{plural(count, 'item')} · {rupees(cart!.item_total)}</> : 'Cart'}
+      {count > 0 ? <><span className="sr-only">Cart, </span>{plural(count, 'item')} · {rupees(totalOf(carts))}</> : 'Cart'}
     </Link>
   )
 }
 
-/** On phones, the way from choosing food to paying for it. */
+/** On phones, the way from choosing food to paying for it. A menu shows its own restaurant's cart. */
 function CartBar() {
-  const { data: cart } = useCart()
+  const { data: carts = [] } = useCarts()
   const { pathname } = useLocation()
-  const count = countItems(cart)
-  if (!count || !cart?.restaurant || !/^\/($|search|restaurants)/.test(pathname)) return null
+  const here = cartAt(carts, pathname.match(/^\/restaurants\/([^/]+)/)?.[1])
+  const shown = here ? [here] : carts
+  if (!shown.length || !/^\/($|search|restaurants)/.test(pathname)) return null
   return (
-    <Link to="/cart" className="mx-3 mb-2 flex items-center justify-between gap-3 rounded-xl bg-foreground px-4 py-3 text-background shadow-lg">
+    <Link
+      to={shown.length === 1 ? `/cart/${shown[0].restaurant.id}` : '/cart'}
+      className="mx-3 mb-2 flex items-center justify-between gap-3 rounded-xl bg-foreground px-4 py-3 text-background shadow-lg"
+    >
       <span className="min-w-0">
-        <span className="block font-bold tabular-nums">{plural(count, 'item')} · {rupees(cart.item_total)}</span>
-        <span className="block truncate text-sm">{cart.restaurant.name}</span>
+        <span className="block font-bold tabular-nums">{plural(countItems(shown), 'item')} · {rupees(totalOf(shown))}</span>
+        <span className="block truncate text-sm">{shown.length === 1 ? shown[0].restaurant.name : `From ${shown.length} restaurants`}</span>
       </span>
-      <span className="shrink-0 font-bold text-turmeric">View cart</span>
+      <span className="shrink-0 font-bold text-turmeric">{shown.length === 1 ? 'View cart' : 'View carts'}</span>
     </Link>
   )
 }
 
 function Tabs() {
-  const { data: cart } = useCart()
-  const count = countItems(cart)
+  const { data: carts } = useCarts()
+  const count = countItems(carts)
   return (
     <nav aria-label="Main" className="grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)]">
       {TABS.map(({ to, label, icon: Icon }) => (

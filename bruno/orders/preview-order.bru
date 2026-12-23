@@ -26,6 +26,7 @@ script:post-response {
 
 docs {
   Private. Shows the final bill and returns a confirmation id, saved for "Place order".
-  Add a dish to the cart first. The confirmation id lasts 10 minutes.
+  Add a dish to the cart first. This uses the cart changed last. To choose another, send
+  "restaurant_id". The confirmation id lasts 10 minutes.
   To use a coupon, send {"coupon_code": "TWIGGY50"} instead of an empty body.
 }

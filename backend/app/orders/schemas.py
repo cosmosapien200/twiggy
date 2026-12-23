@@ -4,12 +4,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 
+from app.core.types import CatalogId
 from app.orders.status import OrderStatus
 
 CouponCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
 class PreviewInput(BaseModel):
+    restaurant_id: CatalogId | None = None  # whose cart to order, or the one changed last
     coupon_code: CouponCode | None = None
 
 
@@ -40,12 +42,14 @@ class CouponOption(BaseModel):
     code: str
     title: str
     total: float  # rupees, the whole bill if this coupon is used
+    works_once: bool  # so it can't also be used on another cart
 
 
 class PreviewOutput(BaseModel):
     confirmation_id: UUID
     expires_at: datetime
     restaurant: str
+    restaurant_id: str
     items: list[OrderLine]
     bill: BillOutput
     delivery_address: str

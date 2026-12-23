@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.models import (
+    Cart,
     Dish,
     DishAllergen,
     Offer,
@@ -84,9 +85,13 @@ async def preview(session, restaurant) -> OrderPreview:
     user = User(kind="eval")
     session.add(user)
     await session.flush()
+    cart = Cart(user_id=user.id, restaurant_id=restaurant.id)
+    session.add(cart)
+    await session.flush()
     dish = restaurant.dishes[0]
     preview = OrderPreview(
         user_id=user.id,
+        cart_id=cart.id,
         cart_version=1,
         delivery_address="1 MG Road, Bengaluru",
         delivery_fee_paise=3000,
