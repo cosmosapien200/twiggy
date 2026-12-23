@@ -75,7 +75,7 @@ When you add a table, import it in `app/models.py`. Otherwise Alembic won't see 
 - **Allergens** can only be labels from `Allergen` in `safety/types.py`, so "peanut" and "peanuts" can't both exist. If a dish's `allergens_known` is false, its list may be incomplete, which is unsafe for anyone with allergies.
 - **Order status** isn't a column. It is worked out from the stage times saved when the order is placed.
 - **Second question:** `order_previews.asked_again_at` records that an agent was told to ask the user again, because the order was large or over the budget.
-- **Budget:** `profiles.current_budget_paise` is what the user told an agent for their next order. It replaces the default until then.
+- **Budget:** `profiles.current_budget_paise` is what the user told an agent for their next order. It replaces the default until then. If that was a raise, `budget_raised_from_paise` keeps the budget from before, and `order_previews.known_budget_paise` is the budget the user knew of when a bill was made.
 - **Confirmation:** the database only accepts an order linked to a preview made by the same user, and each preview can be used once. The order service must check expiry, that the cart hasn't changed (using `cart_id` and `cart_version`), and that the address and fee still match.
 
 ### Normalisation
@@ -165,7 +165,7 @@ Above ₹2,000, `place_order` needs a second yes:
 
 1. **Popup:** if the client can show one, the server asks the user itself. Their answer can't be overruled by the agent.
 2. **No popup:** the first call is refused and saves `asked_again_at`. A later call with `confirmed_again` works. Sending it on the first call doesn't. The refusal tells the agent to stop and wait, and doesn't say how to retry: when it did, our local model retried at once without asking. We also tried refusing quick retries, but honest answers can be just as quick.
-3. **Web app:** its route passes `by_hand=True`, because the user pressed the button themselves.
+3. **Web app:** its routes pass `by_hand=True`, because the user pressed the button themselves. On Genie's bill card, the button asks a second time first.
 
 A new preview starts from the beginning.
 
@@ -203,7 +203,7 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 
 **Carts:** users also change their carts without Genie, from its cards for example. So each message to the model says what is in the carts at that moment.
 
-**Placing an order:** `why_not_order` in `guard.py` decides. [Decision 29](../DESIGN_DECISIONS.md) lists the rules. Above the budget, it also needs `set_budget`, which can only raise the budget once an earlier message has shown a bill over it. Genie never sends `confirmed_again`, and the button's route passes `by_hand=True` but never `allow_unsafe`.
+**Placing an order:** `why_not_order` in `guard.py` decides. [Decision 29](../DESIGN_DECISIONS.md) lists the rules. Above the budget, it also needs `set_budget`. Genie may raise the budget at any time, but above the one the user knows of, only a yes to a bill that said so counts. If there is no budget, the price limit of a search becomes it. [Decision 31](../DESIGN_DECISIONS.md) has the reasons. Above ₹2,000, `find_asked_again` sets `confirmed_again`, and only if the user was asked again before their latest message. The model can't set it. The button's route passes `by_hand=True` but never `allow_unsafe`.
 
 **Stopping:** closing the connection stops the reply. A running tool finishes first, so an order or cart change is never cut in half, and its result is always saved.
 

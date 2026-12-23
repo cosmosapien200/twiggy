@@ -124,10 +124,11 @@ def _describe(item: dict) -> str:
         case "bill":
             dishes = [f"{line['quantity']} x {line['name']}" for line in item["bill"]["items"]]
             total = item["bill"]["bill"]["total"]
-            button = ", button only" if item["button_only"] else ""
             over = item["bill"]["over_budget_by"]
             budget = f", ₹{over:g} over the ₹{item['bill']['budget']} budget" if over else ""
-            return f"[Bill: {', '.join(dishes)}. To pay ₹{total:g}{budget}{button}]"
+            if raised := item["bill"].get("budget_raised_from"):
+                budget += f", budget raised from ₹{raised} to ₹{item['bill']['budget']}"
+            return f"[Bill: {', '.join(dishes)}. To pay ₹{total:g}{budget}]"
         case "rule":
             rules = [*item["allergens"], *([item["diet"]] if item["diet"] else [])]
             return f"[Noted: {', '.join(rules)}]"

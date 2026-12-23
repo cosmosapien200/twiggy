@@ -67,6 +67,7 @@ async def preview_order(
         offer_id=bill.offer.id if bill.offer else None,
         discount_paise=bill.discount_paise,
         eta_minutes=cart.eta_minutes,
+        known_budget_paise=cart.customer.known_budget_paise,
         created_at=now,
         expires_at=now + PREVIEW_LIFETIME,
         items=[
@@ -92,7 +93,8 @@ async def preview_order(
         bill=_bill(preview, bill.offer.title if bill.offer else None),
         delivery_address=preview.delivery_address,
         eta_minutes=preview.eta_minutes,
-        budget=cart.customer.budget_paise // 100 if cart.customer.budget_paise else None,
+        budget=_whole_rupees(cart.customer.budget_paise),
+        budget_raised_from=_whole_rupees(cart.customer.budget_raised_from_paise),
         over_budget_by=rupees(_over_budget(bill.total_paise, cart.customer)),
         is_large=bill.total_paise > LARGE_ORDER_PAISE,
         cheaper_coupons=await _find_cheaper_coupons(session, user_id, cart, bill),
@@ -103,11 +105,16 @@ async def preview_order(
 class BillFacts:
     """What a user agrees to when they say yes to a preview."""
 
+    confirmation_id: UUID
     restaurant_id: str
     quantities: dict[str, int]  # by dish id
+    cart_version: int
     address: str
     total_paise: int
+    known_budget_paise: int | None
     created_at: datetime
+    expires_at: datetime
+    asked_again_at: datetime | None
     ordered_at: datetime | None
 
 
@@ -127,11 +134,16 @@ async def get_bill_facts(
     )
     return {
         preview.id: BillFacts(
+            confirmation_id=preview.id,
             restaurant_id=dishes[preview.items[0].dish_id].restaurant_id,
             quantities={item.dish_id: item.quantity for item in preview.items},
+            cart_version=preview.cart_version,
             address=preview.delivery_address,
             total_paise=_total_paise(preview),
+            known_budget_paise=preview.known_budget_paise,
             created_at=preview.created_at,
+            expires_at=preview.expires_at,
+            asked_again_at=preview.asked_again_at,
             ordered_at=placed_at,
         )
         for preview, placed_at in previews
@@ -277,6 +289,10 @@ async def _require_agreed(
     if over and was_asked:
         message += ". If they have already agreed since you asked, call set_budget first"
     raise NotAgreedError(message)
+
+
+def _whole_rupees(budget_paise: int | None) -> int | None:
+    return budget_paise // 100 if budget_paise else None
 
 
 def _over_budget(total_paise: int, customer: Customer) -> int:

@@ -21,6 +21,12 @@ class Customer:
     address: str  # just the city for users who haven't given one
     location: Point
     budget_paise: int | None  # the most an agent may spend on one order
+    budget_raised_from_paise: int | None  # the budget before an agent raised it
+
+    @property
+    def known_budget_paise(self) -> int | None:
+        """The budget as the user knows it, until a bill has told them that it was raised."""
+        return self.budget_raised_from_paise or self.budget_paise
 
 
 async def get_customer(session: AsyncSession, user_id: UUID) -> Customer:
@@ -37,6 +43,7 @@ async def get_customer(session: AsyncSession, user_id: UUID) -> Customer:
         address=f"{profile.address}, {profile.city}" if profile.address else profile.city,
         location=location,
         budget_paise=profile.current_budget_paise or profile.default_budget_paise,
+        budget_raised_from_paise=profile.budget_raised_from_paise,
     )
 
 
@@ -61,16 +68,27 @@ async def replace_profile(
 
 
 async def set_budget(session: AsyncSession, user_id: UUID, rupees: int) -> None:
-    """Replace the default budget until the user's next order."""
+    """Replace the default budget until the user's next order, and remember if that raises it."""
     profile = await _load(session, user_id)
+    before = (
+        profile.budget_raised_from_paise
+        or profile.current_budget_paise
+        or profile.default_budget_paise
+    )
     profile.current_budget_paise = rupees * 100
+    raised = before is not None and before < profile.current_budget_paise
+    profile.budget_raised_from_paise = before if raised else None
     await session.commit()
 
 
 async def end_budget(session: AsyncSession, user_id: UUID) -> None:
     """Go back to the default budget, as part of placing an order. The caller commits."""
-    profile = await _load(session, user_id)
+    _forget_current_budget(await _load(session, user_id))
+
+
+def _forget_current_budget(profile: Profile) -> None:
     profile.current_budget_paise = None
+    profile.budget_raised_from_paise = None
 
 
 async def _load(session: AsyncSession, user_id: UUID) -> Profile:
@@ -87,7 +105,7 @@ async def _apply(session: AsyncSession, profile: Profile, data: ProfileInput) ->
     profile.longitude = data.longitude
     default_budget_paise = data.default_budget * 100 if data.default_budget else None
     if default_budget_paise != profile.default_budget_paise:
-        profile.current_budget_paise = None  # the user has just said what they want instead
+        _forget_current_budget(profile)  # the user has just said what they want instead
     profile.default_budget_paise = default_budget_paise
 
     # Keep rows that are still wanted: replacing them would insert a duplicate key.

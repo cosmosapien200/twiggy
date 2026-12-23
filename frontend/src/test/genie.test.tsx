@@ -15,8 +15,8 @@ const chatOf = (...replies: ChatItem[][]): Chat => ({
     id: `m${index}`, text: `Question ${index}`, input_type: 'typed', items, created_at: '2026-12-23T10:00:00Z',
   })),
 })
-const billOf = (total: number, button_only = false, id = 'b1'): ChatItem => {
-  return { type: 'bill', bill: previewOf(id, total), button_only }
+const billOf = (total: number, is_large = false, id = 'b1'): ChatItem => {
+  return { type: 'bill', bill: { ...previewOf(id, total), is_large } }
 }
 const { restaurant: { id: restaurant_id, ...restaurant }, dishes: [{ id: dish_id, ...dish }] } = menu
 const options: ChatItem = {
@@ -86,6 +86,14 @@ test.each([
   expect(within(panel).queryByRole('button', { name: 'Add Peanut Salad' })).toBeNull()
 })
 
+test('a bill says that Genie raised the budget', async () => {
+  const bill = { ...previewOf('b1', 220), budget: 300, budget_raised_from: 150 }
+  openApp('/', { ...full, 'GET /genie/chat': () => ({ body: chatOf([{ type: 'bill', bill }]) }) })
+  const panel = await openPanel()
+  expect(await within(panel).findByText('Budget raised from ₹150 to ₹300 for this order.')).toBeInTheDocument()
+  expect(within(panel).queryByText(/over your/)).toBeNull()
+})
+
 test('a bill that no longer matches the cart cannot be ordered', async () => {
   openApp('/', {
     'GET /genie/chat': () => ({ body: chatOf([billOf(119)]) }),
@@ -107,7 +115,7 @@ test('the panel takes the place of the cart beside a menu', async () => {
   expect(screen.getByRole('button', { name: 'Ask Genie' })).toHaveFocus()
 })
 
-test('only the user can place a large order, with the button', async () => {
+test('the button asks again above ₹2,000', async () => {
   const { sent } = openApp('/', {
     ...full,
     'GET /genie/chat': () => ({ body: chatOf([billOf(2574, true)]) }),
@@ -115,8 +123,10 @@ test('only the user can place a large order, with the button', async () => {
     'GET /orders/o1': () => ({ body: orderOf('o1') }),
   })
   const panel = await openPanel()
-  expect(await within(panel).findByText(/my hands are tied/)).toBeInTheDocument()
-  await userEvent.click(within(panel).getByRole('button', { name: 'Place order · ₹2,574' }))
+  await userEvent.click(await within(panel).findByRole('button', { name: 'Place order · ₹2,574' }))
+  expect(within(panel).getByRole('alert')).toHaveTextContent('Are you sure')
+  expect(sent('POST /genie/chats/c1/orders')).toEqual([])
+  await userEvent.click(within(panel).getByRole('button', { name: 'Yes, place order · ₹2,574' }))
   expect(await within(panel).findByRole('region', { name: 'Order from Lotus House' })).toHaveTextContent('Delivered. Enjoy!')
   expect(within(panel).queryByRole('button', { name: /Place order/ })).toBeNull()
   expect(sent('POST /genie/chats/c1/orders')).toEqual([{ confirmation_id: 'b1' }])

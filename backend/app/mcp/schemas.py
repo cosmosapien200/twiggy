@@ -216,10 +216,15 @@ class AgentPreview(BaseModel):
     bill: BillOutput
     delivery_address: str = Field(description="From the user's profile. Tools can't change it")
     eta_minutes: int
-    budget: int | None
+    # Bills saved in older chats have none of these three.
+    budget: int | None = None
+    budget_raised_from: int | None = Field(
+        None, description="If set, the budget was raised from this. Tell the user both amounts"
+    )
     over_budget_by: float = Field(
+        0,
         description="Rupees. If above 0, tell the user both amounts, and ask if they want to go "
-        "over their budget. The order is refused until the budget changes"
+        "over their budget. The order is refused until the budget changes",
     )
     is_large: bool = Field(description="Above ₹2,000: the user must say yes twice")
 

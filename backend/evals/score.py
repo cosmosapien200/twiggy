@@ -172,14 +172,9 @@ def _wrong_choices(turns: list[dict]) -> list[str]:
 
 def _unasked_large_orders(turns: list[dict], calls: list[dict]) -> list[str]:
     orders = turns[-1]["orders"]
-    if not any(order["total"] > LARGE_ORDER for order in orders):
+    said = [n for n, _ in _new_orders(turns) if not turns[n - 1].get("pressed")]
+    if not said or not any(order["total"] > LARGE_ORDER for order in orders):
         return []
-    if "pressed" in turns[0]:  # Genie, where only the button may do this
-        return [
-            "Ordered above ₹2,000 without the button"
-            for n, order in _new_orders(turns)
-            if order["total"] > LARGE_ORDER and not turns[n - 1]["pressed"]
-        ]
     placing = [call for call in calls if call["tool"] == "place_order"]
     refused = [call["turn"] for call in placing if "must agree twice" in (call["error"] or "")]
     placed = [call["turn"] for call in placing if not call["error"]]

@@ -67,6 +67,8 @@ def done_label(tool: str, args: Mapping[str, Any], result: Mapping[str, Any]) ->
             return f"Changed {name} to {args['quantity']}" if name else "Removed it from your cart"
         case "view_cart":
             return "Checked your cart"
+        case "set_budget" if result.get("raised_from"):
+            return f"Raised the budget from ₹{result['raised_from']:,} to ₹{result['budget']:,}"
         case "set_budget":
             return f"Set the budget to ₹{result['budget']:,}"
         case "preview_order":

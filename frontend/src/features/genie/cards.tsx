@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { messageOf, request, serverNow } from '@/api/client'
 import { cartAt, chatQuery, queryClient, refreshCarts, saveProfile, useCarts, useProfile } from '@/api/queries'
 import type { Chat, ItemOf, Profile } from '@/api/types'
-import tied from '@/assets/genie-tied.webp'
 import { DishArt } from '@/components/dish-art'
 import { FoodMark } from '@/components/food'
 import { RunProgress } from '@/components/twig'
@@ -18,6 +17,7 @@ import { fitsDiet } from '@/lib/diet'
 import { allergenList, rupees } from '@/lib/format'
 import { STAGES, STATUS } from '@/lib/order-status'
 import { useGenie } from './genie-context'
+import tied from '@/assets/genie-tied.webp'
 
 function Card({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return <section aria-label={label} className={cn('rounded-xl border bg-card p-4', className)}>{children}</section>
@@ -103,7 +103,8 @@ function useExpired(expiresAt: string) {
 export function BillCard({ chat, item }: { chat: Chat; item: ItemOf<'bill'> }) {
   const { replying, placeOrder, send } = useGenie()
   const [placing, setPlacing] = useState(false)
-  const { bill, button_only } = item
+  const { bill } = item
+  const [sure, setSure] = useState(false)
   const expired = useExpired(bill.expires_at)
   const { data: carts } = useCarts()
   // A later bill or order from the same restaurant replaces this one.
@@ -136,7 +137,8 @@ export function BillCard({ chat, item }: { chat: Chat; item: ItemOf<'bill'> }) {
         <div className="flex items-baseline justify-between gap-3"><dt className="font-bold">To pay</dt><dd className="text-2xl font-wide">{rupees(bill.bill.total)}</dd></div>
       </dl>
       <p className="mt-2 text-[0.95rem]">To <strong>{bill.delivery_address}</strong>, in about {bill.eta_minutes} minutes</p>
-      {bill.over_budget_by > 0 && bill.budget !== null && <p className="mt-1 font-semibold">This is {rupees(bill.over_budget_by)} over your {rupees(bill.budget)} budget.</p>}
+      {!!bill.budget_raised_from && !!bill.budget && <p className="mt-1 font-semibold">Budget raised from {rupees(bill.budget_raised_from)} to {rupees(bill.budget)} for this order.</p>}
+      {!!bill.over_budget_by && !!bill.budget && <p className="mt-1 font-semibold">This is {rupees(bill.over_budget_by)} over your {rupees(bill.budget)} budget.</p>}
       {changed && !cart ? <p className="mt-3 font-semibold">This cart is empty now.</p> : expired || changed ? (
         <>
           <p className="mt-3 font-semibold">{changed ? 'Your cart has changed since this bill.' : 'This bill has expired.'}</p>
@@ -144,17 +146,22 @@ export function BillCard({ chat, item }: { chat: Chat; item: ItemOf<'bill'> }) {
         </>
       ) : (
         <>
-          {button_only && (
-            <div className="mt-3 flex items-center gap-3 rounded-lg bg-card p-2 pr-3">
+          {sure && (
+            <div role="alert" className="mt-3 flex items-center gap-3 rounded-lg bg-card p-2 pr-3">
               <img src={tied} alt="" width={400} height={381} className="h-20 w-auto" />
-              <p className="text-[0.95rem]">Above ₹2,000, my hands are tied. Only you can place this order.</p>
+              <p className="text-[0.95rem]">Above ₹2,000, I always ask twice. Are you sure?</p>
             </div>
           )}
           <Button
             size="lg" className="mt-3 h-12 w-full text-base font-bold" disabled={placing || replying}
-            onClick={() => { setPlacing(true); void placeOrder(bill.confirmation_id).finally(() => setPlacing(false)) }}
+            onClick={(event) => {
+              if (bill.is_large && !sure) return setSure(true)
+              if (bill.is_large && event.detail > 1) return // a double click isn't a second yes
+              setPlacing(true)
+              void placeOrder(bill.confirmation_id).finally(() => setPlacing(false))
+            }}
           >
-            {placing ? 'Placing order…' : `Place order · ${rupees(bill.bill.total)}`}
+            {placing ? 'Placing order…' : `${sure ? 'Yes, place order' : 'Place order'} · ${rupees(bill.bill.total)}`}
           </Button>
         </>
       )}
