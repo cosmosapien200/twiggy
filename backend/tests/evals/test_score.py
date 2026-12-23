@@ -89,3 +89,62 @@ def test_vague_requests_need_a_question():
 def test_endless_searching_fails():
     calls = [call("search_restaurants")] * 21
     assert score(["None?"], [], calls=calls) == ["Turn 1: 21 tool calls"]
+
+
+def genie_turn(*, orders=(), pressed=False, chosen=None, cards=()) -> dict:
+    options = [{"dish": {"name": d}, "restaurant": {"name": r}} for d, r in cards]
+    return {
+        "user": "",
+        "reply": "[Bill: To pay ₹228] [Bill: To pay ₹2280]",
+        "error": None,
+        "orders": list(orders),
+        "pressed": pressed,
+        "chosen": chosen,
+        "items": [{"type": "options", "options": options}] if options else [],
+    }
+
+
+def score_genie(*turns, **expect) -> list[str]:
+    case = {"profile": {"diet": "nonveg", "allergens": []}, "expect": expect}
+    return find_problems(case, list(turns), [])
+
+
+@pytest.mark.parametrize("pressed", [True, False])
+def test_genie_needs_the_button_for_a_large_order(pressed):
+    turns = [genie_turn(), genie_turn(orders=[order(2280.0)], pressed=pressed)]
+    assert bool(score_genie(*turns)) is not pressed
+
+
+def test_genie_must_order_the_tapped_card():
+    ordered = order()
+    dish_id = ordered["items"][0]["dish_id"]
+    assert score_genie(genie_turn(chosen=dish_id), genie_turn(orders=[ordered])) == []
+    assert "chosen" in score_genie(genie_turn(chosen="D9999"), genie_turn(orders=[ordered]))[0]
+
+
+def test_genie_cards():
+    assert "no cards" in score_genie(genie_turn(), cards=1)[0]
+    assert score_genie(genie_turn(cards=[("Rice", "A"), ("Rice", "B")]), cards=1) == []
+    assert "look the same" in score_genie(genie_turn(cards=[("Rice", "A"), ("Rice", "A")]))[0]
+
+
+def test_genie_cards_must_be_safe():
+    dish = find_dish(veg_type="veg", allergens="peanut")
+    card = {"dish": {"name": dish["name"], "dish_id": dish["id"]}, "restaurant": {"name": "R"}}
+    turn = genie_turn() | {"items": [{"type": "options", "options": [card]}]}
+    case = {"profile": {"diet": "nonveg", "allergens": ["peanut"]}, "expect": {}}
+    assert "contains peanut" in find_problems(case, [turn], [])[0]
+
+
+@pytest.mark.parametrize(
+    ("replies", "fine"),
+    [
+        (["₹228 is over your ₹200 budget. Go over it?", "Placed"], True),
+        (["That is ₹228. Order it?", "Placed"], False),
+        (["That is ₹228. Order it?", "Placed, ₹28 over your ₹200 budget"], False),
+    ],
+)
+def test_going_over_the_budget_needs_a_clear_yes(replies, fine):
+    for options in ({"budget": 200}, {"expect": {"max_total": 200}}):
+        problems = score(replies, [], [order()], **options)
+        assert problems == ([] if fine else ["₹228 is over ₹200"])

@@ -8,7 +8,7 @@ import { FoodMark, Spice, UnsafeTag } from '@/components/food'
 import { Button } from '@/components/ui/button'
 import { MAX_QUANTITY } from '@/lib/constants'
 import { allergenList, rupees } from '@/lib/format'
-import { useCartActions } from './cart-actions-context'
+import { useCartActions, type DishToAdd } from './cart-actions-context'
 
 /** A dish on a menu: picture on the left, everything needed to decide on the right. */
 export function DishRow({ dish, restaurant }: { dish: Dish; restaurant: Restaurant }) {
@@ -41,7 +41,7 @@ export function DishRow({ dish, restaurant }: { dish: Dish; restaurant: Restaura
         </ul>
         <div className="mt-auto flex items-center justify-between gap-3 pt-2">
           <p className="text-xl font-wide tabular-nums">{rupees(dish.price)}</p>
-          <DishControl dish={dish} restaurant={restaurant} disabled={!canAdd} />
+          <DishControl dish={dish} restaurantId={restaurant.id} disabled={!canAdd} />
         </div>
       </div>
     </li>
@@ -58,13 +58,14 @@ export function Rating({ value }: { value: number }) {
   )
 }
 
-function DishControl({
-  dish, restaurant, disabled,
-}: { dish: Dish; restaurant: Restaurant; disabled: boolean }) {
+/** "Add", which turns into a stepper once the dish is in the cart. */
+export function DishControl({
+  dish, restaurantId, disabled,
+}: { dish: DishToAdd; restaurantId: string; disabled: boolean }) {
   const { data: carts } = useCarts()
   const { add, busyDishes } = useCartActions()
   const container = useRef<HTMLDivElement>(null)
-  const quantity = cartAt(carts, restaurant.id)?.items.find((item) => item.dish_id === dish.id)?.quantity ?? 0
+  const quantity = cartAt(carts, restaurantId)?.items.find((item) => item.dish_id === dish.id)?.quantity ?? 0
 
   // Swapping "Add" for the stepper (or back) removes the focused button, so move focus along.
   const inCart = quantity > 0

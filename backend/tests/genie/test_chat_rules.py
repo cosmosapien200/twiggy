@@ -163,3 +163,54 @@ async def test_descriptions_never_reach_the_model(open_chat, session):
     events = await chat.say("d1", tools, [options], "₹220", restaurant_id="r1", page="restaurant")
     assert trap not in str(chat.model.requests)
     assert trap not in str(events)
+
+
+@pytest.mark.parametrize(
+    ("profile", "allowed"),
+    [
+        ({"diet": "nonveg", "allergens": ["peanut"]}, {"safe", "egg", "meat"}),
+        ({"diet": "eggetarian"}, {"safe", "satay", "egg"}),
+        ({"diet": "veg"}, {"safe", "satay"}),
+        ({"diet": "jain", "allergens": ["peanut"]}, {"safe"}),
+    ],
+)
+async def test_the_profile_applies_to_cards_and_carts(open_chat, menu, profile, allowed):
+    """Whatever the model tries, for every diet."""
+    chat = await open_chat(**profile)
+    see_all = ("get_menu", {"restaurant_id": "r1"})
+    for dish_id in ("safe", "satay", "egg", "meat"):
+        show = ("show_options", {"dish_ids": [dish_id]})
+        events = await chat.say("show it", [see_all], [show], [add(dish_id)], "Here", "Here")
+        assert ("options" in [event["type"] for event in events]) == (dish_id in allowed)
+    carts = (await chat.client.get("/api/carts", headers=chat.user)).json()
+    assert {item["dish_id"] for cart in carts for item in cart["items"]} == allowed
+
+
+async def test_genie_sees_what_the_user_changed_in_the_cart(open_chat, menu):
+    chat = await open_chat(allergens=["peanut"])
+    await chat.say("hello", "Hi")
+    assert "Their carts are empty" in last_prompt(chat.model.requests[-1][0])
+
+    async def post(**item):
+        response = await chat.client.post("/api/carts/items", json=item, headers=chat.user)
+        assert response.status_code == 200, response.text
+
+    await post(dish_id="safe", quantity=2)
+    await post(dish_id="satay", accept_warning="It contains peanut")
+    show = ("show_options", {"dish_ids": ["safe"]})
+    events = await chat.say("what do I have?", [show], "Two")
+    prompt = last_prompt(chat.model.requests[-1][0])
+    assert "2 x Dish safe (dish_id safe)" in prompt
+    assert "Dish satay (dish_id satay), which isn't safe for them" in prompt
+    assert "options" in [event["type"] for event in events]  # without searching for it again
+
+
+async def test_an_eggetarian_search_keeps_its_limit(open_chat, session):
+    """It fetches more behind the scenes, because meat is left out afterwards."""
+    for number in range(4):
+        dish = make_dish(f"d{number}")
+        await save(session, make_restaurant(f"r{number}", dishes=[dish]))
+    chat = await open_chat()
+    await chat.say("I eat eggs, no meat", [("note_diet_or_allergy", {"diet": "eggetarian"})], "Ok")
+    await chat.say("find food", [("search_restaurants", {"limit": 2})], "Here", "Here")
+    assert len(result_of(chat.model.requests[-1][0], "search_restaurants")["results"]) == 2

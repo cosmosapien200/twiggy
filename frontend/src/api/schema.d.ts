@@ -549,11 +549,13 @@ export interface components {
             delivery_address: string;
             /** Eta Minutes */
             eta_minutes: number;
+            /** Budget */
+            budget: number | null;
             /**
-             * Over Default Budget
-             * @description If true, tell the user
+             * Over Budget By
+             * @description Rupees. If above 0, tell the user both amounts, and ask if they want to go over their budget. The order is refused until the budget changes
              */
-            over_default_budget: boolean;
+            over_budget_by: number;
             /**
              * Is Large
              * @description Above ₹2,000: the user must say yes twice
@@ -1043,8 +1045,10 @@ export interface components {
             delivery_address: string;
             /** Eta Minutes */
             eta_minutes: number;
-            /** Over Default Budget */
-            over_default_budget: boolean;
+            /** Budget */
+            budget: number | null;
+            /** Over Budget By */
+            over_budget_by: number;
             /** Is Large */
             is_large: boolean;
             /** Cheaper Coupons */
@@ -1538,6 +1542,8 @@ export interface operations {
                 cuisine?: string | null;
                 veg_only?: boolean;
                 jain_only?: boolean;
+                /** @description Only dishes that fit this diet. If it is looser than the profile's, dishes outside the user's own diet are found too, with the reason they are unsafe */
+                diet?: components["schemas"]["Diet"] | null;
                 /** @description Allergens to avoid for this search, on top of the ones in the profile */
                 avoid_allergens?: string[];
                 /** @description The restaurant's rating */

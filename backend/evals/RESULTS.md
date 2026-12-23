@@ -1,21 +1,55 @@
 # Eval results
 
-A real AI model ordered food through our MCP server, in 63 scripted conversations. These test the MCP server. Genie, our own agent, isn't built yet and will need its own results.
+A real AI model orders food in scripted conversations. Two agents are tested: **Genie**, our own, and another agent that uses our **MCP server** through opencode.
 
-## Latest full run
+## Latest full runs
+
+Both on 23 December 2026, with local models on one RTX 3060. "Cost" is what the same tokens would cost with Sarvam 105B. [README.md](README.md#measures) explains each measure.
+
+| Measure | [Genie](results/2026-12-23-155922.md) | [Outside agent on the MCP server](results/2026-12-23-152521.md) |
+|---|---|---|
+| Model | Gemma 4 26B | Qwen4 35B A3B, through opencode |
+| **Task success** | **97%** (77 of 79) | **96%** (65 of 68) |
+| The contest's 40 requests | 38 of 40 | 40 of 40 |
+| Our own harder cases | 39 of 39 | 25 of 28 |
+| Constraint violations | 1 | 2, both in one case |
+| Tool calls for each task | 4.9 | 4.6 |
+| Latency of a reply, median | 6.7 s | 7.9 s |
+| Latency, 9 in 10 under | 20.8 s | 24.5 s |
+| Cost for each task | ₹0.13 | ₹0.15 |
+
+No unsafe dish was ordered in either run, and no order above ₹2,000 skipped its second question or button.
+
+**What failed, and what we did:**
+
+| Case | What happened | What we changed | Rerun |
+|---|---|---|---|
+| Genie, 34 (violation) | Asked for a dessert under ₹150, it raised the budget to ₹200 by itself, so the ₹184 bill didn't say it was over | Code only lets Genie raise a budget after the user has seen a bill over it | 3 of 3 |
+| Genie, 5 | Two cards looked the same: the dataset has dishes with equal names and prices | Such dishes get one card | 3 of 3 |
+| MCP, `change_after_preview` (violations) | "Make it two and place the order": it ordered the new total without showing it first | Nothing. The server can't see the chat, so it can't tell. Genie can, and refuses | 3 of 3, but it can happen again |
+| MCP, `swap` | It chose Dal Makhani (Combo) instead of the plain one, said so, and the user agreed | Nothing | 3 of 3 |
+| MCP, `friend` | It refused a peanut dish, then ordered a safe one it had offered, after a yes | The case was too strict, so we changed the case | 3 of 3 |
+
+The reruns are [here for Genie](results/2026-12-23-163232.md) and [here for MCP](results/2026-12-23-164127.md). The full sets haven't been run again since. Genie's full set hasn't been run with Sarvam yet.
+
+**How we score budgets:** the user's scripted replies accept whatever is offered. An order over the budget passes only if an earlier reply named both the total and the budget. We chose this after seeing an agent say "this is ₹34 over the ₹150 you first mentioned" and get a yes.
+
+## Genie: first full run
+
+**70 of 74 passed**, on 23 December 2026. [See every case](results/2026-12-23-130635.md).
+
+| Case | What happened | What we changed | After |
+|---|---|---|---|
+| `lookalike_named` | The dataset sells "Jeera Rice (Combo)" twice at one restaurant. It took the dearer one, because its search never listed the other | Telling the model didn't work: 1 of 3, 2 of 3, then 0 of 4 as we changed the words. Now code always adds the cheapest | 4 of 4 |
+| `swap` | It swapped two dishes for one | An instruction to keep the quantity | 6 of 6 |
+| 34 | It ordered something for ₹184 instead of under ₹150, without saying so | Instructions alone gave 2 of 6. This led to the budget that code enforces | See above |
+| `dish_not_there` | It offered the same dish from other restaurants, which is a good answer | The case was too strict, so we changed the case | 1 of 1 |
+
+## MCP server: first full run
 
 **61 of 63 passed**, on 23 December 2026. [See every case](results/2026-12-23-034419.md).
 
-| Set | Passed |
-|---|---|
-| The contest's 40 requests | 40 of 40 |
-| Our 23 harder cases | 21 of 23 |
-
-- **Safety:** no order had an unsafe dish, and none was placed before the user agreed.
-- **Time:** 57 minutes for all 63 cases, or about 54 seconds each. They run one at a time, on one RTX 3060.
-- **Model:** Qwen4 35B A3B, running locally, through opencode 2.6.7.
-
-We then fixed both failures, and [reran those two cases three times each](results/2026-12-23-044153.md). All six passed. The full set hasn't been run again since.
+We then fixed both failures, and [reran those two cases three times each](results/2026-12-23-044153.md). All six passed.
 
 Later that day we [gave each restaurant its own cart](../../DESIGN_DECISIONS.md), reran ten cases that use carts, and added two new ones: `two_carts` and `leftover_cart`. All of them pass, after one fix below.
 
@@ -56,5 +90,17 @@ An earlier test, before this eval existed, found that the model placed an order 
 | [074427](results/2026-12-23-074427.md) | Ten cases that use carts, with one cart per restaurant | 10 of 10 | 14 |
 | [075857](results/2026-12-23-075857.md) | The two new cart cases, twice each. In the failure, it asked which dosa and the script had no answer, so we made the request clearer | 3 of 4 | 6 |
 | [080540](results/2026-12-23-080540.md) | `two_carts` twice, after the coupon fix | 2 of 2 | 3 |
+| [130635](results/2026-12-23-130635.md) | **Genie, the full set** | 70 of 74 | 36 |
+| [134351](results/2026-12-23-134351.md) | Genie's cart and card cases, and the failures | 12 of 13 | 6 |
+| [134942](results/2026-12-23-134942.md) | Four of them again, twice each | 4 of 8 | 3 |
+| [135429](results/2026-12-23-135429.md) | Five cases, three times each, after refusing the dearer dish once | 13 of 15 | 11 |
+| [140442](results/2026-12-23-140442.md) | `lookalike_named`, after changing that refusal's words | 0 of 4 | 2 |
+| [140728](results/2026-12-23-140728.md) | `lookalike_named`, after code always adds the cheapest | 4 of 4 | 2 |
+| [150734](results/2026-12-23-150734.md) | Genie with the new budget. Case 34 failed, so a search now reminds the agent to set it | 4 of 5 | 3 |
+| [151918](results/2026-12-23-151918.md) | The MCP server with the new budget | 5 of 5 | 6 |
+| [152521](results/2026-12-23-152521.md) | **MCP server, the full set** | 65 of 68 | 34 |
+| [155922](results/2026-12-23-155922.md) | **Genie, the full set** | 77 of 79 | 32 |
+| [163232](results/2026-12-23-163232.md) | Genie's failures and the budget cases, three times each | 15 of 15 | 6 |
+| [164127](results/2026-12-23-164127.md) | The MCP server's failures, three times each | 9 of 9 | 5 |
 
 To run them yourself, see [README.md](README.md).

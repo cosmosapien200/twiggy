@@ -10,6 +10,7 @@ Read this before building any screen that shows food, the cart or the bill. Tick
 - [x] **Confirmation popup before an unsafe dish is added to the cart.** For example: "This isn't safe for you. It contains peanut. Add it anyway?" The buttons are "Cancel", which is the default, and "Add anyway".
 - [x] **Warning again before placing the order.** If the preview has any item with a `warning`, list those dishes and warnings in red beside the "Place order" button.
 - [x] **"Show dishes that aren't safe for me" switch** in search, off by default.
+- [x] **Diet picker** (All, Eggetarian, Veg, Jain) on menus and the restaurant list. It starts from the profile. Choosing a looser diet shows those dishes with the Unsafe tag, and never dishes with the user's allergens in search.
 - [x] **Ask again if the warning changes**, such as after the user adds an allergy. Cart items that need this have `needs_confirmation: true`.
 
 ### How it works with the API

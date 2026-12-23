@@ -25,6 +25,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cart.service import get_carts
 from app.catalog.service import find_restaurant, get_dishes
 from app.core import clock, db
 from app.core.errors import ConflictError, NotFoundError
@@ -50,7 +51,7 @@ from app.genie.schemas import (
 from app.genie.turn import Turn
 from app.orders import service as orders
 from app.orders.schemas import OrderOutput
-from app.profile.service import get_profile
+from app.profile.service import get_customer, get_profile
 from app.safety.types import Allergen, Diet
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ async def place_order(
         reasons = ". ".join(f"{dishes[dish_id].name}: {why}" for dish_id, why in unsafe.items())
         raise ConflictError(f"This isn't safe with what you said in this chat. {reasons}")
 
-    order = await orders.place_order(session, user_id, confirmation_id, allow_large=True)
+    order = await orders.place_order(session, user_id, confirmation_id, by_hand=True)
     said = f"The order from {order.restaurant} is placed, for ₹{order.bill.total:g}."
     await _add_message(
         session,
@@ -167,7 +168,9 @@ async def start_reply(
     earlier = recent.all()[::-1]
     message = await _add_message(session, chat_id, text=data.text, input_type=data.input_type)
     profile = await get_profile(session, user_id)
+    customer = await get_customer(session, user_id)
     rules = await load_rules(session, chat)
+    carts = await get_carts(session, user_id)
     turn = Turn(
         user_id=user_id,
         chat_id=chat_id,
@@ -177,14 +180,18 @@ async def start_reply(
         input_type=data.input_type,
         profile=profile,
         rules=rules,
-        seen_dishes=dish_ids_in([row.model_messages for row in earlier]),
-        about_user=describe_user(profile, rules, _removed_rules(earlier, rules)),
+        seen_dishes=dish_ids_in([row.model_messages for row in earlier])
+        | {item.dish_id for cart in carts for item in cart.items},
+        about_user=describe_user(
+            profile, customer.budget_paise, rules, _removed_rules(earlier, rules)
+        ),
     )
     prompt = describe_message(
         data.text,
         data.page,
         await _name_restaurant(session, data.restaurant_id),
         data.input_type == InputType.HANDS_FREE,
+        carts,
     )
     history = load_messages([part for row in earlier for part in row.model_messages])
     await session.commit()
@@ -266,7 +273,8 @@ async def _reply(
 async def _stream(turn: Turn, events: AsyncIterator[Any]) -> None:
     """Pass on the model's words. Tools send their own events, from GuardedTools."""
     at_start = True  # of a piece of text. Some models begin with blank lines
-    # Words that Genie must write again if the reply ends here, so nobody should see them yet.
+    # Words about dishes without cards. Genie writes them again after showing the cards, so they are
+    # only shown if nothing better comes.
     held = ""
     async for event in events:
         match event:
@@ -275,9 +283,8 @@ async def _stream(turn: Turn, events: AsyncIterator[Any]) -> None:
                 continue
             case PartStartEvent(part=TextPart(content=words)):
                 at_start, held = True, ""
-            case PartStartEvent(part=ToolCallPart()) if held and turn.must_show_dishes:
-                # The reply goes on after these words, so they can be shown now.
-                turn.send(TextItem(text=held))
+            case PartStartEvent(part=ToolCallPart(tool_name="ask_user")) if held:
+                turn.send(TextItem(text=held))  # a question ends the reply, so nothing else comes
                 held = ""
                 continue
             case PartDeltaEvent(delta=TextPartDelta(content_delta=words)):

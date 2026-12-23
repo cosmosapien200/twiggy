@@ -43,6 +43,11 @@ async def test_logged_out_and_expired_tokens_stop_working(client, session, use_t
     assert (await client.post("/mcp", headers=expired, json={})).status_code == 401
 
 
+async def test_a_slash_at_the_end_is_not_redirected(client):
+    # 401 means it reached the endpoint. A redirect would be 307.
+    assert (await client.post("/mcp/", json={})).status_code == 401
+
+
 async def test_unknown_addresses_are_still_not_found(client):
     assert (await client.get("/api/nothing-here")).status_code == 404
 
@@ -50,7 +55,7 @@ async def test_unknown_addresses_are_still_not_found(client):
 async def test_every_tool_describes_its_input_and_output(client, open_agent):
     async with open_agent(await new_user(client)) as agent:
         tools = {tool.name: tool for tool in (await agent.client.list_tools()).tools}
-    assert set(tools) == REQUIRED_TOOLS | {"update_cart_item", "list_orders"}
+    assert set(tools) == REQUIRED_TOOLS | {"update_cart_item", "set_budget", "list_orders"}
     for tool in tools.values():
         assert tool.description
         assert tool.input_schema["type"] == tool.output_schema["type"] == "object"

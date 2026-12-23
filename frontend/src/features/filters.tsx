@@ -1,18 +1,21 @@
 import { SlidersHorizontal } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useProfile } from '@/api/queries'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { DietPicker } from '@/features/diet-picker'
 import { Chip } from '@/features/profile-fields'
 import { CUISINES } from '@/lib/constants'
+import { readDiet } from '@/lib/diet'
 import { rupees } from '@/lib/format'
 
 // The address bar holds the filters, under the API's own names, so a search can be shared.
 const FILTERS = [
-  'query', 'dish', 'cuisine', 'veg_only', 'min_rating', 'min_spice', 'max_spice', 'max_total',
+  'query', 'dish', 'cuisine', 'diet', 'min_rating', 'min_spice', 'max_spice', 'max_total',
   'max_eta_minutes', 'include_closed', 'include_unsafe', 'sort_by', 'limit',
 ] as const
 type Filter = (typeof FILTERS)[number]
@@ -52,7 +55,6 @@ export type Filters = ReturnType<typeof useFilters>
 
 
 const QUICK: { label: string; name: Filter; value: string }[] = [
-  { label: 'Vegetarian', name: 'veg_only', value: 'true' },
   { label: 'Under 30 min', name: 'max_eta_minutes', value: '30' },
   { label: 'Rated 4.0+', name: 'min_rating', value: '4' },
   { label: 'Under ₹250', name: 'max_total', value: '250' },
@@ -76,6 +78,7 @@ export function FilterBar({ filters, budget }: { filters: Filters; budget?: numb
           <div className="px-4 pb-8"><FilterFields filters={filters} budget={budget} /></div>
         </SheetContent>
       </Sheet>
+      <DietFilter filters={filters} />
       {QUICK.map(({ label, name, value }) => {
         const pressed = filters.get(name) === value
         return (
@@ -86,6 +89,17 @@ export function FilterBar({ filters, budget }: { filters: Filters; budget?: numb
       })}
       <div className="sm:ml-auto"><SortSelect filters={filters} /></div>
     </div>
+  )
+}
+
+function DietFilter({ filters }: { filters: Filters }) {
+  const { data: profile } = useProfile()
+  if (!profile) return null
+  return (
+    <DietPicker
+      value={readDiet(filters.get('diet')) ?? profile.diet}
+      onChange={(diet) => filters.set({ diet: diet === profile.diet ? null : diet })}
+    />
   )
 }
 
@@ -147,7 +161,10 @@ export function FilterFields({ filters, budget }: { filters: Filters; budget?: n
   const max = Number(filters.get('max_spice') ?? 5)
   return (
     <div className="space-y-6">
-      <SwitchField filters={filters} name="veg_only" label="Vegetarian only" />
+      <div className="space-y-1.5">
+        <p className="text-base leading-none font-semibold">Diet</p>
+        <DietFilter filters={filters} />
+      </div>
       <SelectField
         filters={filters} name="cuisine" label="Cuisine"
         options={[['', 'Any cuisine'], ...CUISINES.map((name): [string, string] => [name, name])]}

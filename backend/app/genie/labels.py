@@ -8,6 +8,7 @@ _RUNNING = {
     "add_to_cart": "Adding to your cart",
     "update_cart_item": "Changing your cart",
     "view_cart": "Checking your cart",
+    "set_budget": "Setting your budget",
     "preview_order": "Working out the bill",
     "place_order": "Placing your order",
     "track_order": "Checking your order",
@@ -66,6 +67,8 @@ def done_label(tool: str, args: Mapping[str, Any], result: Mapping[str, Any]) ->
             return f"Changed {name} to {args['quantity']}" if name else "Removed it from your cart"
         case "view_cart":
             return "Checked your cart"
+        case "set_budget":
+            return f"Set the budget to ₹{result['budget']:,}"
         case "preview_order":
             return f"Made the bill for {result['restaurant']}"
         case "place_order":

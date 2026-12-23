@@ -242,3 +242,33 @@ async def test_extra_allergens_and_jain_only_narrow_a_search(client, session):
     response = await client.get("/api/restaurants", headers=user)
     assert response.json()["hidden_unsafe"] == 1
     assert response.json()["hidden_reasons"] == ["It contains dairy"]
+
+
+@pytest.mark.parametrize(
+    ("profile", "wanted", "found"),
+    [
+        ("nonveg", None, {"jain", "veg", "egg", "meat"}),
+        ("nonveg", "eggetarian", {"jain", "veg", "egg"}),
+        ("nonveg", "veg", {"jain", "veg"}),
+        ("nonveg", "jain", {"jain"}),
+        ("veg", None, {"jain", "veg"}),
+        ("veg", "jain", {"jain"}),
+        ("veg", "nonveg", {"jain", "veg", "egg", "meat"}),
+    ],
+)
+async def test_the_diet_picker(client, session, profile, wanted, found):
+    dishes = [
+        make_dish("jain", is_jain=True),
+        make_dish("veg"),
+        make_dish("egg", food_type="egg", contains=("egg",)),
+        make_dish("meat", food_type="nonveg"),
+        make_dish("nutty", food_type="nonveg", contains=("peanut",)),
+    ]
+    await save(session, make_restaurant(dishes=dishes))
+    user = await new_user(client, diet=profile, allergens=["peanut"])
+    params = {"diet": wanted} if wanted else {}
+    response = await client.get("/api/restaurants", headers=user, params=params)
+    shown = {dish["id"]: dish for result in response.json()["results"] for dish in result["dishes"]}
+    assert set(shown) == found  # and never the peanuts
+    outside = {"egg", "meat"} if profile == "veg" else set()
+    assert {name for name, dish in shown.items() if dish["unsafe_reason"]} == found & outside

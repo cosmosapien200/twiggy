@@ -20,7 +20,7 @@ class Customer:
     city: str
     address: str  # just the city for users who haven't given one
     location: Point
-    default_budget_paise: int | None
+    budget_paise: int | None  # the most an agent may spend on one order
 
 
 async def get_customer(session: AsyncSession, user_id: UUID) -> Customer:
@@ -36,7 +36,7 @@ async def get_customer(session: AsyncSession, user_id: UUID) -> Customer:
         city=profile.city,
         address=f"{profile.address}, {profile.city}" if profile.address else profile.city,
         location=location,
-        default_budget_paise=profile.default_budget_paise,
+        budget_paise=profile.current_budget_paise or profile.default_budget_paise,
     )
 
 
@@ -60,6 +60,19 @@ async def replace_profile(
     return _to_output(profile)
 
 
+async def set_budget(session: AsyncSession, user_id: UUID, rupees: int) -> None:
+    """Replace the default budget until the user's next order."""
+    profile = await _load(session, user_id)
+    profile.current_budget_paise = rupees * 100
+    await session.commit()
+
+
+async def end_budget(session: AsyncSession, user_id: UUID) -> None:
+    """Go back to the default budget, as part of placing an order. The caller commits."""
+    profile = await _load(session, user_id)
+    profile.current_budget_paise = None
+
+
 async def _load(session: AsyncSession, user_id: UUID) -> Profile:
     # Every user gets a profile when they are created, so a missing one is a bug.
     return await session.get_one(Profile, user_id, options=[selectinload(Profile.allergens)])
@@ -72,7 +85,10 @@ async def _apply(session: AsyncSession, profile: Profile, data: ProfileInput) ->
     profile.address = data.address
     profile.latitude = data.latitude
     profile.longitude = data.longitude
-    profile.default_budget_paise = data.default_budget * 100 if data.default_budget else None
+    default_budget_paise = data.default_budget * 100 if data.default_budget else None
+    if default_budget_paise != profile.default_budget_paise:
+        profile.current_budget_paise = None  # the user has just said what they want instead
+    profile.default_budget_paise = default_budget_paise
 
     # Keep rows that are still wanted: replacing them would insert a duplicate key.
     wanted = {Allergen(label) for label in data.allergens}

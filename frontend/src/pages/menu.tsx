@@ -2,16 +2,18 @@ import { cn } from 'cn'
 import { ArrowLeft, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
-import { useMenu } from '@/api/queries'
-import type { Dish } from '@/api/types'
+import { useMenu, useProfile } from '@/api/queries'
+import type { Diet, Dish } from '@/api/types'
 import { DishArt } from '@/components/dish-art'
 import { ErrorState, Loading, Notice, PageTitle } from '@/components/states'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { CartAside } from '@/features/cart-contents'
+import { DietPicker } from '@/features/diet-picker'
 import { DishRow } from '@/features/dish-row'
 import { useGenie } from '@/features/genie/genie-context'
 import { RestaurantFacts } from '@/features/restaurant-card'
+import { DIETS } from '@/lib/constants'
+import { fitsDiet, readDiet } from '@/lib/diet'
 import { plural } from '@/lib/format'
 
 /** Menus list a dish several times, in different sizes, so each dish gets one group. */
@@ -42,12 +44,14 @@ export function MenuPage() {
   const { data, error, isPending, refetch } = useMenu(id)
   const { open: genieOpen } = useGenie() // it takes the cart's place, and shows the carts itself
   const [find, setFind] = useState('')
-  const [vegOnly, setVegOnly] = useState(false)
+  const { data: profile } = useProfile()
+  const [picked, setPicked] = useState<Diet | null>(() => readDiet(params.get('diet')))
+  const diet = picked ?? profile?.diet ?? 'nonveg'
   const groups = useMemo(() => {
     const words = find.trim().toLowerCase()
     return groupDishes((data?.dishes ?? []).filter((dish) =>
-      dish.name.toLowerCase().includes(words) && (!vegOnly || dish.food_type === 'veg')))
-  }, [data, find, vegOnly])
+      dish.name.toLowerCase().includes(words) && fitsDiet(dish, diet)))
+  }, [data, find, diet])
 
   // Someone who came for dosas should land on the dosas.
   const landed = useRef(false)
@@ -69,11 +73,10 @@ export function MenuPage() {
   }
 
   const { restaurant, dishes } = data
-  const unsafe = dishes.filter((dish) => dish.unsafe_reason !== null).length
+  const unsafe = dishes.filter((dish) => dish.unsafe_reason !== null && fitsDiet(dish, diet)).length
   // Never greet a vegetarian with a photo of chicken.
   const suitable = dishes.filter((dish) => dish.unsafe_reason === null)
   const kinds = [...new Set((suitable.length ? suitable : dishes).map((dish) => dish.name.replace(/\s*\(.*/, '')))].slice(0, 3)
-  const mixed = new Set(dishes.map((dish) => dish.food_type)).size > 1
   return (
     <div className="mx-auto max-w-[80rem] px-4 py-5 sm:px-6">
       <title>{`${restaurant.name} · Twiggy`}</title>
@@ -119,11 +122,7 @@ export function MenuPage() {
                     className="h-11 w-full rounded-full border border-input bg-card pr-4 pl-10 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   />
                 </label>
-                {mixed && (
-                  <label className="flex items-center gap-2.5 font-semibold">
-                    <Switch checked={vegOnly} onCheckedChange={setVegOnly} /> Vegetarian only
-                  </label>
-                )}
+                <DietPicker value={diet} onChange={setPicked} />
               </div>
               {groups.length > 1 && (
                 <nav aria-label="Dishes on this menu" className="mt-3 -mx-4 scroll-row gap-2 px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
@@ -134,7 +133,12 @@ export function MenuPage() {
                   ))}
                 </nav>
               )}
-              {groups.length === 0 && <p role="status" className="py-8 text-lg">Nothing on this menu matches that.</p>}
+              {groups.length === 0 && (
+                <div role="status" className="py-8 text-lg">
+                  <p>{find.trim() ? 'Nothing on this menu matches that.' : `Nothing on this menu is ${DIETS[diet].label.toLowerCase()}.`}</p>
+                  {diet !== 'nonveg' && <Button variant="outline" className="mt-3 border-input" onClick={() => setPicked('nonveg')}>Look in all dishes</Button>}
+                </div>
+              )}
             </>
           )}
           {groups.map(([name, group]) => (

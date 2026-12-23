@@ -54,7 +54,8 @@ class PreviewOutput(BaseModel):
     bill: BillOutput
     delivery_address: str
     eta_minutes: int
-    over_default_budget: bool
+    budget: int | None  # rupees for one order, if the user has set any
+    over_budget_by: float  # rupees, or 0
     is_large: bool  # above ₹2,000, so an agent must ask the user a second time
     cheaper_coupons: list[CouponOption]  # only those that lower this bill, cheapest first
 

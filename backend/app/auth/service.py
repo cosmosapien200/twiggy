@@ -19,6 +19,7 @@ from app.profile.schemas import ProfileInput
 from app.profile.service import add_profile
 
 TOKEN_LIFETIME = timedelta(days=30)
+EVAL_TOKEN_LIFETIME = timedelta(days=60)  # the contest may test until January 31
 
 
 async def sign_up(session: AsyncSession, data: SignupInput) -> TokenOutput:
@@ -97,13 +98,16 @@ async def _create_user_without_login(
 async def _finish_new_user(session: AsyncSession, user: User, profile: ProfileInput) -> TokenOutput:
     """Save the user, profile and first token together, or none of them."""
     await add_profile(session, user.id, profile)
-    token = _add_token(session, user)
+    lifetime = EVAL_TOKEN_LIFETIME if user.kind == UserKind.EVAL else TOKEN_LIFETIME
+    token = _add_token(session, user, lifetime)
     await session.commit()
     return token
 
 
-def _add_token(session: AsyncSession, user: User) -> TokenOutput:
+def _add_token(
+    session: AsyncSession, user: User, lifetime: timedelta = TOKEN_LIFETIME
+) -> TokenOutput:
     token = new_token()
-    expires_at = datetime.now(UTC) + TOKEN_LIFETIME
+    expires_at = datetime.now(UTC) + lifetime
     session.add(AuthToken(user_id=user.id, token_hash=hash_token(token), expires_at=expires_at))
     return TokenOutput(token=token, expires_at=expires_at)

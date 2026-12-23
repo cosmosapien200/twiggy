@@ -24,6 +24,7 @@ class FakeModel:
 
     def __init__(self) -> None:
         self.steps: list[Step] = []
+        self.raw: Any = None  # for the step "raw", which can mix words and calls
         self.requests: list[tuple[list[ModelMessage], AgentInfo]] = []
 
     async def stream(
@@ -35,6 +36,10 @@ class FakeModel:
             step = step(messages)
         if asyncio.iscoroutine(step):
             step = await step
+        if step == "raw":
+            async for part in self.raw(messages, info):
+                yield part
+            return
         if isinstance(step, str):
             for word in step.split(" "):
                 yield word + " "

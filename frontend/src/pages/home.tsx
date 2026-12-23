@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { isFinished, ordersQuery, useDishTypes, useProfile } from '@/api/queries'
-import type { Profile } from '@/api/types'
+import type { Diet, Profile } from '@/api/types'
 import hero from '@/assets/hero.webp'
 import { Hills } from '@/components/twig'
 import { Coupons } from '@/features/coupons'
@@ -14,6 +14,7 @@ import { LastOrder } from '@/features/order-again'
 import { RestaurantList } from '@/features/restaurant-list'
 import { COUPONS_ENABLED } from '@/lib/offers'
 import { DIETS } from '@/lib/constants'
+import { readDiet } from '@/lib/diet'
 import { allergenList } from '@/lib/format'
 
 export function HomePage() {
@@ -37,7 +38,7 @@ export function HomePage() {
         />
         <div className="mx-auto max-w-[80rem] px-4 pt-6 pb-12 sm:px-6 sm:pt-9 sm:pb-20">
           <h1 className="text-4xl font-wide sm:text-6xl">What should<br />Twiggy fetch?</h1>
-          {profile && <SafetyLine profile={profile} />}
+          {profile && <SafetyLine profile={profile} diet={readDiet(filters.get('diet')) ?? profile.diet} />}
         </div>
         <Hills className="absolute inset-x-0 -bottom-px" />
       </div>
@@ -59,8 +60,8 @@ export function HomePage() {
 }
 
 /** Reminds people what every result was checked against, and where to change it. */
-function SafetyLine({ profile }: { profile: Profile }) {
-  const diet = profile.diet === 'nonveg' ? null : DIETS[profile.diet].label.toLowerCase()
+function SafetyLine({ profile, diet: shown }: { profile: Profile; diet: Diet }) {
+  const diet = shown === 'nonveg' ? null : DIETS[shown].label.toLowerCase()
   const allergens = allergenList(profile.allergens)
   return (
     <p className="mt-3 max-w-[34ch] text-lg text-pretty">

@@ -30,6 +30,10 @@ Each restaurant has its own cart. The cart page lists the restaurants in a side 
 - Totals, fees and discounts are shown as the API sends them.
 - Everything works with a keyboard, has visible focus and readable contrast, and respects reduced motion.
 
+## Diet picker
+
+Menus and the restaurant list have one picker: All, Eggetarian, Veg and Jain (`DietPicker`). It starts from the profile's diet, only changes what is shown, and is passed on from the list to the menu. Dishes outside the profile keep the red Unsafe tag and the popup.
+
 ## Genie
 
 Genie is the AI assistant: a golden genie, opened from a round button in the corner. The scripted demo of the idea is in [demos/](demos/), version 3.
@@ -38,6 +42,8 @@ Genie is the AI assistant: a golden genie, opened from a round button in the cor
 - **Phones:** the panel covers the screen. Opening a menu or order from the chat closes it.
 - **Artwork:** `genie-happy` welcomes, `genie-suggests` invites, and `genie-tied` appears when only the user can act. Two are animated: `genie-blinks` is the round button, and `genie-thinks` shows while Genie works. `MovingGenie` shows a still picture to people who ask for less motion. The puppy is Twiggy, who delivers. Never use the puppy as Genie.
 - **While Genie works:** each step appears in plain words, such as "Found 10 dishes", with the thinking genie below until the answer starts.
+- **Dish cards** have the app's own "Add" button and stepper (`DishControl`), and keep working later in the chat. Adding sends no message: Genie gets the current carts with the next one. If the user can't have a dish any more, its card says "Not safe for you" instead.
+- **A bill** that no longer matches the cart offers a new bill instead of "Place order".
 - **Cards:** dishes, bills, rules and orders come from the API's events, never from Genie's text. Only the newest bill for a restaurant has a "Place order" button.
 - **Home:** an "Ask Genie" box, with examples that suit the time of day.
 - **Page layouts:** use the `roomy:` variant instead of `lg:` inside a page. It measures the page itself, so it also counts the panel.

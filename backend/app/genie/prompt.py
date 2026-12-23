@@ -1,5 +1,7 @@
 from collections.abc import Sequence
 
+from app.cart.schemas import CartOutput
+from app.core.money import show_rupees
 from app.genie.guard import ChatRules
 from app.profile.schemas import ProfileOutput
 
@@ -24,13 +26,21 @@ question. Otherwise search straight away, and don't ask for anything you already
 as "a filling lunch" or "something light", leave the words out: search with the budget, spice and \
 other filters, then pick what suits the wish.
 - If they are choosing, call show_options with up to 3 dishes, then ask which one they want. Never \
-offer dishes in words alone, and that includes the alternatives when nothing matches.
+offer dishes in words alone, and that includes the alternatives when nothing matches. Offer \
+different kinds of dishes, not versions of the same one, unless they asked for that dish.
+- Each card has an Add button, so they can add a dish themselves, or tell you which one.
+- They also change their carts without you. The note from the app in their latest message says \
+what is in them right now: trust it over anything earlier, and never add a dish again that is \
+already there, unless they want more of it. When they are done choosing, call preview_order.
 - If they named what they want, or told you to pick, add it to the cart and call preview_order.
 - Dish names have versions, such as plain, (Special), (Combo) or (Large). Use exactly the one the \
 user named. If they named no version, use the plain one. If there is no plain one, ask which.
+- If they accept a suggestion but you haven't suggested any dish, show some first. Never pick one \
+for them unless they told you to.
 - If they want things from two restaurants, first look for one that has everything. If there is \
 none, they are separate orders: show one bill at a time.
-- A budget is for the whole bill. Never go over it without saying so.
+- When the user gives a budget, call set_budget first. It is for the whole bill, and nothing above \
+it can be ordered. If you show or add anything over it, say so plainly, with both amounts.
 - If nothing fits, say why, and offer the closest thing that does.
 
 Allergies and diets:
@@ -44,6 +54,10 @@ Ordering:
 - The user must see the bill, and then say yes in a later message. So after preview_order, say the \
 total, ask if you should place the order, and end your message.
 - When they agree to that bill, call place_order at once. Don't ask a second time.
+- If what they want is over the budget, show its bill anyway: it says how far over it is. Then say \
+both amounts and ask if they want to go over it. If they agree, call set_budget with that total \
+and then place_order. Never raise it unless they agreed.
+- When they swap a dish for another, keep the quantity, unless they give a new one.
 - If they change anything, or say yes along with a change, make the change, show the new bill and \
 ask again.
 - If they tell you to order without asking, still show the bill and wait. It takes one word.
@@ -62,17 +76,19 @@ reply shows it. Call the tool first, then say what happened.
 """
 
 
-def describe_user(profile: ProfileOutput, rules: ChatRules, removed: Sequence[str]) -> str:
+def describe_user(
+    profile: ProfileOutput, budget_paise: int | None, rules: ChatRules, removed: Sequence[str]
+) -> str:
     """What Genie already knows, so it never has to ask."""
     allergens = ", ".join(profile.allergens) or "none"
-    budget = f"₹{profile.default_budget} an order" if profile.default_budget else "not set"
+    budget = f"{show_rupees(budget_paise)} for one order" if budget_paise else "not set"
     lines = [
         "About the user, from their profile:",
         f"- City: {profile.city}",
         f"- Delivery address: {profile.address or 'only the city is saved, which is enough'}",
         f"- Diet: {profile.diet.value}",
         f"- Allergies: {allergens}",
-        f"- Usual budget: {budget}. It is a guide, not a limit",
+        f"- Budget: {budget}",
         "",
         "Extra rules said in this chat, which the tools already enforce:",
     ]
@@ -90,9 +106,31 @@ def describe_user(profile: ProfileOutput, rules: ChatRules, removed: Sequence[st
     return "\n".join(lines)
 
 
-def describe_message(text: str, page: str | None, restaurant: str | None, hands_free: bool) -> str:
+def describe_carts(carts: Sequence[CartOutput]) -> str:
+    """What is in the user's carts, because they also change them without Genie."""
+    if not carts:
+        return "Their carts are empty."
+    lines = []
+    for cart in carts:
+        items = [
+            f"{item.quantity} x {item.name} (dish_id {item.dish_id})"
+            + (", which isn't safe for them, so you can't order it" if item.unsafe_reason else "")
+            for item in cart.items
+        ]
+        where = f"{cart.restaurant.name} (restaurant_id {cart.restaurant.id})"
+        lines.append(f"at {where}: {'; '.join(items)}")
+    return f"In their carts right now, {'. '.join(lines)}."
+
+
+def describe_message(
+    text: str,
+    page: str | None,
+    restaurant: str | None,
+    hands_free: bool,
+    carts: Sequence[CartOutput] = (),
+) -> str:
     """The user's message, with what the app knows about the moment they sent it."""
-    notes = []
+    notes = [describe_carts(carts)]
     if restaurant:
         notes.append(f"The user has this restaurant's menu open: {restaurant}.")
     elif page:
@@ -102,4 +140,4 @@ def describe_message(text: str, page: str | None, restaurant: str | None, hands_
             "They are talking hands-free and may not be looking at the screen. When you ask for "
             'their yes, ask them to say "Yes, place the order".'
         )
-    return f"[From the app: {' '.join(notes)}]\n\n{text}" if notes else text
+    return f"[From the app: {' '.join(notes)}]\n\n{text}"

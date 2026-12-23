@@ -7,6 +7,8 @@ import { cartOf, menu, openApp, orderOf, previewOf } from './app'
 const SEND = 'POST /genie/chats/c1/messages'
 const done = { type: 'done' }
 const text = (words: string) => ({ type: 'text', text: words })
+const eatsAll = { diet: 'nonveg', allergens: [], city: 'Bengaluru', address: null, latitude: null, longitude: null, default_budget: null }
+const full = { 'GET /carts': () => ({ body: [cartOf('R007', 'Lotus House')] }) }
 const chatOf = (...replies: ChatItem[][]): Chat => ({
   id: 'c1', is_replying: false, rules: { allergens: [], diet: null },
   messages: replies.map((items, index): ChatMessage => ({
@@ -47,12 +49,52 @@ test('a first message starts a chat, streams the reply and tells Genie which men
   expect(within(panel).queryByText(/Searching/)).toBeNull()
   expect(sent('POST /genie/chats')).toHaveLength(1)
 
-  await userEvent.click(within(panel).getByRole('button', { name: 'Choose Peanut Salad from Lotus House' }))
-  await waitFor(() => expect(sent(SEND)).toHaveLength(2))
-  expect(sent(SEND)).toEqual([
-    { text: 'a salad', input_type: 'typed', page: 'restaurant', restaurant_id: 'R007' },
-    { text: 'Peanut Salad from Lotus House', input_type: 'typed', page: 'restaurant', restaurant_id: 'R007' },
-  ])
+  expect(sent(SEND)).toEqual([{ text: 'a salad', input_type: 'typed', page: 'restaurant', restaurant_id: 'R007' }])
+})
+
+test('a card adds to the cart like the rest of the app, without a message to Genie', async () => {
+  const carts = (quantity: number) => ({ body: quantity ? [cartOf('R007', 'Lotus House', { quantity, unsafe_reason: null })] : [] })
+  const { sent } = openApp('/', {
+    'GET /profile': () => ({ body: eatsAll }),
+    'GET /genie/chat': () => ({ body: chatOf([options], [text('Anything else?') as ChatItem]) }), // an older card still works
+    'POST /carts/items': () => carts(1),
+    'PUT /carts/items/D0001': (body) => carts(body!.quantity as number),
+    'DELETE /carts/items/D0001': () => carts(0),
+  })
+  const panel = await openPanel()
+  await userEvent.click(await within(panel).findByRole('button', { name: 'Add Peanut Salad' }))
+  await userEvent.click(await within(panel).findByRole('button', { name: 'One more Peanut Salad' }))
+  await userEvent.click(await within(panel).findByRole('button', { name: 'One less Peanut Salad' }))
+  await userEvent.click(await within(panel).findByRole('button', { name: 'Remove Peanut Salad' }))
+  expect(await within(panel).findByRole('button', { name: 'Add Peanut Salad' })).toBeInTheDocument()
+  expect(sent('POST /carts/items')).toEqual([{ dish_id: 'D0001', quantity: 1 }])
+  expect(sent('PUT /carts/items/D0001')).toEqual([{ quantity: 2 }, { quantity: 1 }])
+  expect(sent(SEND)).toEqual([])
+})
+
+test.each([
+  ['an allergy in the chat', { allergens: ['peanut'], diet: null }, {}],
+  ['a diet in the chat', { allergens: [], diet: 'jain' }, {}],
+  ['the profile', { allergens: [], diet: null }, { allergens: ['peanut'] }],
+])('an earlier card can no longer be added after %s changes', async (_, rules, profile) => {
+  openApp('/', {
+    'GET /genie/chat': () => ({ body: { ...chatOf([options]), rules } }),
+    'GET /profile': () => ({ body: { ...eatsAll, ...profile } }),
+  })
+  const panel = await openPanel()
+  expect(await within(panel).findByText('Not safe for you')).toBeInTheDocument()
+  expect(within(panel).queryByRole('button', { name: 'Add Peanut Salad' })).toBeNull()
+})
+
+test('a bill that no longer matches the cart cannot be ordered', async () => {
+  openApp('/', {
+    'GET /genie/chat': () => ({ body: chatOf([billOf(119)]) }),
+    'GET /carts': () => ({ body: [cartOf('R007', 'Lotus House', { quantity: 2 })] }),
+  })
+  const panel = await openPanel()
+  expect(await within(panel).findByText('Your cart has changed since this bill.')).toBeInTheDocument()
+  expect(within(panel).getByRole('button', { name: 'Get a new bill' })).toBeInTheDocument()
+  expect(within(panel).queryByRole('button', { name: /Place order/ })).toBeNull()
 })
 
 test('the panel takes the place of the cart beside a menu', async () => {
@@ -67,6 +109,7 @@ test('the panel takes the place of the cart beside a menu', async () => {
 
 test('only the user can place a large order, with the button', async () => {
   const { sent } = openApp('/', {
+    ...full,
     'GET /genie/chat': () => ({ body: chatOf([billOf(2574, true)]) }),
     'POST /genie/chats/c1/orders': () => ({ status: 201, body: orderOf('o1') }),
     'GET /orders/o1': () => ({ body: orderOf('o1') }),
@@ -82,6 +125,7 @@ test('only the user can place a large order, with the button', async () => {
 
 test('a refused order keeps the bill and says why', async () => {
   openApp('/', {
+    ...full,
     'GET /genie/chat': () => ({ body: chatOf([billOf(119)]) }),
     'POST /genie/chats/c1/orders': () => ({ status: 409, body: { detail: 'Your cart has changed' } }),
   })
@@ -93,7 +137,7 @@ test('a refused order keeps the bill and says why', async () => {
 })
 
 test('an old bill has no button', async () => {
-  const { sent } = openApp('/', { 'GET /genie/chat': () => ({ body: chatOf([billOf(119)], [billOf(238, false, 'b2')]) }) })
+  const { sent } = openApp('/', { ...full, 'GET /genie/chat': () => ({ body: chatOf([billOf(119)], [billOf(238, false, 'b2')]) }) })
   const panel = await openPanel()
   expect(await within(panel).findByText('Bill from Lotus House: ₹119')).toBeInTheDocument()
   expect(within(panel).getAllByRole('button', { name: /Place order/ })).toHaveLength(1)
