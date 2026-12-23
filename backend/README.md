@@ -1,6 +1,6 @@
 # Twiggy backend
 
-The commerce API for Twiggy: accounts, profiles, restaurants, carts and orders.
+The commerce API for Twiggy: accounts, profiles, restaurants, carts and orders, plus Genie, its chat agent.
 
 ## Tech stack
 
@@ -11,6 +11,7 @@ The commerce API for Twiggy: accounts, profiles, restaurants, carts and orders.
 | Validation | Pydantic | Request and response schemas |
 | Database | Postgres 17 | Neon when deployed, Docker locally |
 | AI agent tools | Official MCP Python SDK | The MCP server at `/mcp` |
+| Chat agent | Pydantic AI | Genie |
 | Database access | SQLAlchemy (async) with psycopg 3 | Tables and queries |
 | Password hashing | Argon2, through pwdlib | Storing passwords safely |
 | Migrations | Alembic | Database schema changes |
@@ -83,8 +84,18 @@ It is always the same, and has traps the real files don't, such as dishes with u
 | `GET /api/orders` | Yes | List recent orders |
 | `GET /api/orders/{id}` | Yes | Track an order |
 | `POST /api/orders/{id}/cancel` | Yes | Cancel an order that hasn't left yet |
+| `GET /api/orders/{id}/events` | Yes | Stream the order's status as it changes |
+| `GET /api/genie/chat` | Yes | Show the current chat with Genie |
+| `POST /api/genie/chats` | Yes | Start a new chat |
+| `POST /api/genie/chats/{id}/messages` | Yes | Send a message and stream the reply |
+| `POST /api/genie/chats/{id}/orders` | Yes | Place an order with a bill's button |
+| `DELETE /api/genie/chats/{id}/rules` | Yes | Remove an allergy or diet said in the chat |
 
 Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. All money in the API is in rupees.
+
+### Genie
+
+Genie needs a model with an OpenAI-compatible API. Set `GENIE_MODEL_URL` and `GENIE_MODEL_NAME` in `.env`, and `GENIE_MODEL_KEY` if it needs a key. Everything else works without one. The tests use a fake model.
 
 ### Tools for AI agents
 

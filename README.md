@@ -4,7 +4,7 @@ Food delivery that AI assistants can order from. Built for India AI Open 2026.
 
 - **Backend** ([`backend/`](backend/README.md)): restaurants, carts, orders and the MCP server.
 - **Web app** ([`frontend/`](frontend/)): browse and order by hand.
-- **Genie**, our own chat agent, isn't built yet.
+- **Genie**, our own chat agent, works through the API. Its chat panel in the web app isn't built yet.
 
 To run it, follow the [backend setup](backend/README.md#setup).
 

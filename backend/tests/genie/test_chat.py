@@ -1,0 +1,298 @@
+"""Streaming, saved chats, limits, and what happens when something goes wrong."""
+
+import asyncio
+from uuid import UUID
+
+import pytest
+from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.fallback import FallbackModel
+from pydantic_ai.models.function import FunctionModel
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.genie import llm, service
+from app.genie.models import ChatMessage
+from app.main import api
+from tests.genie.conftest import BILL, add, place_last_bill
+from tests.helpers import make_dish, make_restaurant, new_user, save
+
+pytestmark = pytest.mark.usefixtures("fake_clock", "fees")
+
+SEARCH = ("search_restaurants", {"dish": "Dish"})
+
+
+@pytest.fixture
+async def menu(session):
+    dishes = [make_dish("d1"), make_dish("d2"), make_dish("nutty", contains=("peanut",))]
+    await save(session, make_restaurant(dishes=dishes))
+
+
+@pytest.fixture
+async def chat(open_chat, menu):
+    return await open_chat()
+
+
+def of_type(events, kind: str) -> list[dict]:
+    return [event for event in events if event["type"] == kind]
+
+
+async def test_the_reply_streams_and_is_saved(chat):
+    events = await chat.say("find a dish", [SEARCH], "\n\nI found some")
+    assert events[0] == {"type": "thinking"}
+    assert events[-1] == {"type": "done"}
+    running, done = of_type(events, "tool")
+    assert running["id"] == done["id"]
+    assert (running["label"], done["label"]) == ("Searching for Dish", "Found 3 dishes")
+    assert len(of_type(events, "text")) > 1
+
+    saved = await chat.saved()
+    assert saved["is_replying"] is False
+    [message] = saved["messages"]
+    assert [item["type"] for item in message["items"]] == ["tool", "text"]
+    assert message["items"][1]["text"] == "I found some "
+
+
+async def test_the_next_message_remembers_the_last(chat, session):
+    await chat.say("find a dish", [SEARCH], "I found some")
+    await chat.say("the first", "Sure")
+    messages, _ = chat.model.requests[-1]
+    assert "find a dish" in str(messages)
+    assert "Dish d1" in str(messages)
+    row = (await session.scalars(select(ChatMessage).order_by(ChatMessage.position))).first()
+    assert (row.model_name, row.tool_calls) == ("fake", 1)
+    assert "You are Genie" not in str(row.model_messages)
+
+
+async def test_cards_only_show_dishes_from_this_chat(chat):
+    options = ("show_options", {"dish_ids": ["d1", "d2"]})
+    await chat.say("show me", [options], "Hmm")
+    assert "Search first" in await chat.refusal()
+
+    events = await chat.say("search then", [SEARCH], [options], "Which one?")
+    [card] = of_type(events, "options")
+    assert [option["dish"]["name"] for option in card["options"]] == ["Dish d1", "Dish d2"]
+    events = await chat.say("again", [options], "Which one?")
+    assert len(of_type(events, "options")) == 1
+
+
+async def test_cards_never_show_unsafe_dishes(open_chat, menu):
+    chat = await open_chat(allergens=["peanut"])
+    show = ("show_options", {"dish_ids": ["nutty"]})
+    await chat.say("nutty", [("get_menu", {"restaurant_id": "r1"})], [show], "Sorry")
+    assert "isn't safe" in await chat.refusal()
+
+
+async def test_a_question_can_be_the_whole_reply(chat):
+    ask = ("ask_user", {"question": "Veg or not?", "answers": ["Veg", "Anything"]})
+    events = await chat.say("something nice", [ask])
+    assert len(chat.model.requests) == 1  # asking ends the reply
+    [question] = of_type(events, "question")
+    assert question["answers"] == ["Veg", "Anything"]
+    assert of_type(events, "error") == []
+    await chat.say("Veg", "Here you go")
+
+
+async def test_at_most_15_tools_a_message(chat):
+    view = ("view_cart", {})
+    events = await chat.say("loop", *[[view]] * 16, "Here is what I have so far")
+    assert "used all your tool calls" in await chat.refusal()
+    assert len(of_type(events, "tool")) == 30  # each starts and ends
+    assert of_type(events, "error") == []
+
+
+async def test_a_model_that_never_stops_is_stopped(chat):
+    events = await chat.say("loop", *[[("view_cart", {})]] * 30)
+    assert of_type(events, "error")
+    assert len(chat.model.requests) == service.MAX_MODEL_REQUESTS
+
+
+async def test_tools_called_together_run_in_order(chat):
+    events = await chat.say("two of d1", [add(), add("d2"), BILL], "₹420. Order?")
+    [bill] = of_type(events, "bill")
+    assert bill["bill"]["bill"]["total"] == 420
+
+
+async def test_a_failing_model_leaves_a_working_chat(chat, session):
+    async def fail(*_):
+        raise ModelHTTPError(503, "fake", "secret details")
+
+    events = await chat.say("hi", [add()], lambda messages: fail())
+    [error] = of_type(events, "error")
+    assert "secret" not in error["message"]
+    assert events[-1] == {"type": "done"}
+
+    await chat.say("again", "Hello!")
+    messages, _ = chat.model.requests[-1]
+    assert "Dish d1" in str(messages)  # it still knows what it added
+    assert len(await chat.orders()) == 0
+
+
+async def test_the_fallback_answers_when_the_main_model_is_down(chat, monkeypatch):
+    async def down(messages, info):
+        raise ModelHTTPError(429, "main")
+        yield ""
+
+    main = FunctionModel(stream_function=down, model_name="main")
+    backup = FunctionModel(stream_function=chat.model.stream, model_name="backup")
+    monkeypatch.setattr(llm, "build_model", lambda: FallbackModel(main, backup))
+    events = await chat.say("d1", [add()], "Added")
+    assert of_type(events, "error") == []
+
+
+async def test_the_fallback_never_repeats_half_an_answer(chat, monkeypatch):
+    async def breaks(messages, info):
+        yield "I will "
+        raise ModelHTTPError(503, "main")
+
+    main = FunctionModel(stream_function=breaks, model_name="main")
+    backup = FunctionModel(stream_function=chat.model.stream, model_name="backup")
+    monkeypatch.setattr(llm, "build_model", lambda: FallbackModel(main, backup))
+    events = await chat.say("d1", [add()], "Added")
+    assert len(of_type(events, "error")) == 1
+    assert chat.model.requests == []
+
+
+async def test_without_a_model_genie_says_so(client, mcp_app, monkeypatch):
+    monkeypatch.setattr(settings, "genie_model_name", None)
+    llm.build_model.cache_clear()
+    user = await new_user(client)
+    chat_id = (await client.post("/api/genie/chats", headers=user)).json()["id"]
+    response = await client.post(
+        f"/api/genie/chats/{chat_id}/messages", json={"text": "hi"}, headers=user
+    )
+    assert response.status_code == 503
+
+
+class Paused:
+    """A step that waits, so a test can do something in the middle of a reply."""
+
+    def __init__(self, step) -> None:
+        self.reached, self.go_on, self.step = asyncio.Event(), asyncio.Event(), step
+
+    async def _wait(self):
+        self.reached.set()
+        await self.go_on.wait()
+        return self.step
+
+    def __call__(self, messages):
+        return self._wait()
+
+
+async def test_one_reply_at_a_time(chat):
+    pause = Paused("Done")
+    first = asyncio.create_task(chat.say("first", pause))
+    await pause.reached.wait()
+    second = await chat.send("second")
+    assert second.status_code == 409
+    assert (await chat.saved())["is_replying"] is True
+    pause.go_on.set()
+    await first
+    await chat.say("third", "Hi")
+
+
+async def test_a_crashed_reply_does_not_block_the_chat_forever(chat, fake_clock):
+    pause = Paused("Done")
+    first = asyncio.create_task(chat.say("first", pause))
+    await pause.reached.wait()
+    fake_clock.advance(minutes=5)
+    assert (await chat.saved())["is_replying"] is False
+    pause.go_on.set()
+    await first
+
+
+async def start(chat, session, text: str, *steps):
+    """Reply without a web request, to stop it like a closed tab does."""
+    chat.model.steps = list(steps)
+    user = (await chat.client.get("/api/auth/me", headers=chat.user)).json()
+    return await service.start_reply(
+        session,
+        UUID(user["id"]),
+        chat.user["Authorization"].removeprefix("Bearer "),
+        api.state.mcp_app,
+        UUID(chat.id),
+        service.MessageInput(text=text),
+    )
+
+
+async def test_stopping_keeps_what_was_done(chat, session):
+    pause = Paused([BILL])
+    turn = await start(chat, session, "d1", [add()], pause)
+    await pause.reached.wait()
+    service.stop_reply(turn)
+    events = [event.type async for event in turn.events()]
+    assert events[-2:] == ["stopped", "done"]
+
+    [message] = (await chat.saved())["messages"]
+    assert [item["type"] for item in message["items"]] == ["tool", "stopped"]
+    assert len((await chat.client.get("/api/carts", headers=chat.user)).json()) == 1
+    await chat.say("what did you add?", "Dish d1")
+    assert "Dish d1" in str(chat.model.requests[-1][0])
+
+
+async def test_stopping_never_cuts_an_order_in_half(chat, session, monkeypatch):
+    await chat.say("d1", [add()], [BILL], "₹220. Order?")
+    original = service.orders.place_order
+    placing, go_on = asyncio.Event(), asyncio.Event()
+
+    async def slow(*args, **options):
+        placing.set()
+        await go_on.wait()
+        return await original(*args, **options)
+
+    monkeypatch.setattr("app.orders.service.place_order", slow)
+    turn = await start(chat, session, "yes", place_last_bill, "Done")
+    await placing.wait()
+    service.stop_reply(turn)
+    await asyncio.sleep(0.05)
+    go_on.set()
+    events = [event.type async for event in turn.events()]
+    assert "order" in events
+    [order] = await chat.orders()
+
+    messages = (await chat.saved())["messages"]
+    assert messages[-1]["items"][1]["order_id"] == order["id"]
+    await chat.say("did you order it?", "Yes")
+    [result] = [
+        part.content
+        for message in chat.model.requests[-1][0]
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_name == "place_order"
+    ]
+    assert result["order_id"] == order["id"]
+
+
+async def test_stopping_skips_the_tools_still_waiting(chat, session):
+    pause = Paused([add(), add("d2")])
+    turn = await start(chat, session, "both", pause)
+    await pause.reached.wait()
+    await turn.tool_lock.acquire()  # as if a tool were running
+    pause.go_on.set()
+    await asyncio.sleep(0.05)
+    service.stop_reply(turn)
+    await asyncio.sleep(0)
+    turn.tool_lock.release()
+    _ = [event async for event in turn.events()]
+    assert (await chat.client.get("/api/carts", headers=chat.user)).json() == []
+    await chat.say("hello?", "Hi")
+    calls = {
+        part.tool_call_id
+        for message in chat.model.requests[-1][0]
+        if isinstance(message, ModelResponse)
+        for part in message.parts
+        if isinstance(part, ToolCallPart)
+    }
+    returns = {
+        part.tool_call_id
+        for message in chat.model.requests[-1][0]
+        for part in message.parts
+        if isinstance(part, ToolReturnPart)
+    }
+    assert calls == returns  # models refuse a history where these don't match
+
+
+async def test_a_slow_reply_ends(chat, session, monkeypatch):
+    monkeypatch.setattr(service, "REPLY_SECONDS", 0.05)
+    turn = await start(chat, session, "hi", Paused("Never"))
+    events = [event async for event in turn.events()]
+    assert events[-2].message == service.TOO_SLOW

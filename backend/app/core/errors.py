@@ -27,6 +27,10 @@ class LargeOrderError(AppError):
     """The order is large, and the user must agree to its total a second time."""
 
 
+class UnavailableError(AppError):
+    """Something this needs isn't set up or isn't answering."""
+
+
 class UnsafeDishError(AppError):
     """The dish breaks the user's diet or may contain one of their allergens.
 

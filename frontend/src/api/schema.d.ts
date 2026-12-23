@@ -336,6 +336,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Watch Order
+         * @description Send the order now and at each change of status, until it is delivered or cancelled.
+         */
+        get: operations["watch_order_api_orders__order_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_id}/cancel": {
         parameters: {
             query?: never;
@@ -348,6 +368,103 @@ export interface paths {
         /** Cancel Order */
         post: operations["cancel_order_api_orders__order_id__cancel_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genie/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Current Chat
+         * @description The user's latest chat, or null if they have never had one.
+         */
+        get: operations["get_current_chat_api_genie_chat_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genie/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Chat */
+        post: operations["start_chat_api_genie_chats_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genie/chats/{chat_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Message
+         * @description Send a message, and stream the reply. To stop it, close the connection.
+         */
+        post: operations["send_message_api_genie_chats__chat_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genie/chats/{chat_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place Order
+         * @description The "Place order" button on a bill. It never involves the model, and allows any total.
+         */
+        post: operations["place_order_api_genie_chats__chat_id__orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genie/chats/{chat_id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget Rules
+         * @description Remove an allergy or diet that was said in this chat. The profile's always stay.
+         */
+        delete: operations["forget_rules_api_genie_chats__chat_id__rules_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -372,12 +489,129 @@ export interface components {
              */
             accept_warning?: string | null;
         };
+        /** AgentDish */
+        AgentDish: {
+            /** Dish Id */
+            dish_id: string;
+            /** Name */
+            name: string;
+            /** Cuisine */
+            cuisine: string;
+            food_type: components["schemas"]["FoodType"];
+            /** Is Jain */
+            is_jain: boolean;
+            /** Allergens */
+            allergens: components["schemas"]["Allergen"][];
+            /**
+             * Spice Level
+             * @description 0 is not spicy, 5 is hottest
+             */
+            spice_level: number | null;
+            /**
+             * Price
+             * @description Rupees for one portion
+             */
+            price: number;
+            /** Rating */
+            rating: number | null;
+            /** Eta Minutes */
+            eta_minutes: number;
+            /**
+             * Unsafe Reason
+             * @description Why this user can't have it. Null means it is safe for them
+             */
+            unsafe_reason: string | null;
+        };
+        /** AgentPreview */
+        AgentPreview: {
+            /**
+             * Confirmation Id
+             * Format: uuid
+             * @description Send this to place_order after the user says yes
+             */
+            confirmation_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Restaurant */
+            restaurant: string;
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Items */
+            items: components["schemas"]["OrderLine"][];
+            bill: components["schemas"]["BillOutput"];
+            /**
+             * Delivery Address
+             * @description From the user's profile. Tools can't change it
+             */
+            delivery_address: string;
+            /** Eta Minutes */
+            eta_minutes: number;
+            /**
+             * Over Default Budget
+             * @description If true, tell the user
+             */
+            over_default_budget: boolean;
+            /**
+             * Is Large
+             * @description Above ₹2,000: the user must say yes twice
+             */
+            is_large: boolean;
+        };
+        /** AgentRestaurant */
+        AgentRestaurant: {
+            /** Restaurant Id */
+            restaurant_id: string;
+            /** Name */
+            name: string;
+            /** City */
+            city: string;
+            /** Cuisine */
+            cuisine: string;
+            /**
+             * Price Band
+             * @description 1 is cheapest, 4 is priciest
+             */
+            price_band: number | null;
+            /** Rating */
+            rating: number | null;
+            /**
+             * Is Open
+             * @description If false, it takes no orders, whatever its hours say
+             */
+            is_open: boolean;
+            /** Open Hours */
+            open_hours: string | null;
+            /** Distance Km */
+            distance_km: number;
+            /**
+             * Delivery Fee
+             * @description Rupees. Null means too far to deliver
+             */
+            delivery_fee: number | null;
+        };
         /**
          * Allergen
          * @description The only allergen labels we store. Everything else is converted to these or rejected.
          * @enum {string}
          */
         Allergen: "celery" | "coconut" | "dairy" | "egg" | "fish" | "gluten" | "lupin" | "mustard" | "peanut" | "sesame" | "shellfish" | "soy" | "sulphite" | "tree_nut";
+        /** BillItem */
+        BillItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "bill";
+            bill: components["schemas"]["AgentPreview"];
+            /**
+             * Button Only
+             * @description Too large to order by saying yes
+             */
+            button_only: boolean;
+        };
         /**
          * BillOutput
          * @description In rupees. total = item_total + delivery_fee - discount.
@@ -393,6 +627,17 @@ export interface components {
             offer: string | null;
             /** Total */
             total: number;
+        };
+        /**
+         * CartEvent
+         * @description A cart changed, so load them again.
+         */
+        CartEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "cart";
         };
         /** CartItemOutput */
         CartItemOutput: {
@@ -440,6 +685,46 @@ export interface components {
              * @description For an unsafe dish: exactly the warning the user saw and accepted
              */
             accept_warning?: string | null;
+        };
+        /** ChatMessageOutput */
+        ChatMessageOutput: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Text */
+            text: string;
+            input_type: components["schemas"]["InputType"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Items */
+            items: (components["schemas"]["TextItem"] | components["schemas"]["ToolItem"] | components["schemas"]["OptionsItem"] | components["schemas"]["QuestionItem"] | components["schemas"]["BillItem"] | components["schemas"]["RuleItem"] | components["schemas"]["OrderItem"] | components["schemas"]["StoppedItem"] | components["schemas"]["ErrorItem"])[];
+        };
+        /** ChatOutput */
+        ChatOutput: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Replying */
+            is_replying: boolean;
+            rules: components["schemas"]["ChatRulesOutput"];
+            /** Messages */
+            messages: components["schemas"]["ChatMessageOutput"][];
+        };
+        /**
+         * ChatRulesOutput
+         * @description What was said in this chat, on top of the profile.
+         */
+        ChatRulesOutput: {
+            /** Allergens */
+            allergens: components["schemas"]["Allergen"][];
+            diet: components["schemas"]["Diet"] | null;
         };
         /** CouponOption */
         CouponOption: {
@@ -495,6 +780,27 @@ export interface components {
             name: string;
             /** Restaurants */
             restaurants: number;
+        };
+        /**
+         * DoneEvent
+         * @description The reply is saved, and Genie can take another message.
+         */
+        DoneEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "done";
+        };
+        /** ErrorItem */
+        ErrorItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "error";
+            /** Message */
+            message: string;
         };
         /**
          * EvalProfile
@@ -562,6 +868,12 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * InputType
+         * @description How the user gave their message.
+         * @enum {string}
+         */
+        InputType: "typed" | "tap" | "hands_free" | "button";
         /** LoginInput */
         LoginInput: {
             /**
@@ -577,6 +889,66 @@ export interface components {
             restaurant: components["schemas"]["RestaurantSummary"];
             /** Dishes */
             dishes: components["schemas"]["DishOutput"][];
+        };
+        /** MessageInput */
+        MessageInput: {
+            /** Text */
+            text: string;
+            /**
+             * Input Type
+             * @default typed
+             * @enum {string}
+             */
+            input_type: "typed" | "tap" | "hands_free";
+            page?: components["schemas"]["Page"] | null;
+            /**
+             * Restaurant Id
+             * @description Whose menu is open
+             */
+            restaurant_id?: string | null;
+        };
+        /** Option */
+        Option: {
+            restaurant: components["schemas"]["AgentRestaurant"];
+            dish: components["schemas"]["AgentDish"];
+        };
+        /** OptionsItem */
+        OptionsItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "options";
+            /** Options */
+            options: components["schemas"]["Option"][];
+        };
+        /** OrderInput */
+        OrderInput: {
+            /**
+             * Confirmation Id
+             * Format: uuid
+             */
+            confirmation_id: string;
+        };
+        /**
+         * OrderItem
+         * @description Follow it with GET /api/orders/{id}/events, because its status changes.
+         */
+        OrderItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "order";
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Restaurant */
+            restaurant: string;
+            /** Total */
+            total: number;
         };
         /** OrderLine */
         OrderLine: {
@@ -627,6 +999,12 @@ export interface components {
          * @enum {string}
          */
         OrderStatus: "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+        /**
+         * Page
+         * @description The page of the web app that is open.
+         * @enum {string}
+         */
+        Page: "home" | "search" | "restaurant" | "checkout" | "orders" | "profile";
         /** PlaceOrderInput */
         PlaceOrderInput: {
             /**
@@ -704,6 +1082,18 @@ export interface components {
             /** Default Budget */
             default_budget: number | null;
         };
+        /** QuestionItem */
+        QuestionItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "question";
+            /** Question */
+            question: string;
+            /** Answers */
+            answers: string[];
+        };
         /** RestaurantSummary */
         RestaurantSummary: {
             /** Id */
@@ -733,6 +1123,20 @@ export interface components {
             distance_km: number;
             /** Delivery Fee */
             delivery_fee: number | null;
+        };
+        /**
+         * RuleItem
+         * @description An allergy or diet that now applies to this chat. The user can save it or remove it.
+         */
+        RuleItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rule";
+            /** Allergens */
+            allergens: components["schemas"]["Allergen"][];
+            diet: components["schemas"]["Diet"] | null;
         };
         /** SearchOutput */
         SearchOutput: {
@@ -773,6 +1177,41 @@ export interface components {
          * @enum {string}
          */
         SortBy: "rating" | "eta" | "price" | "distance";
+        /**
+         * StoppedItem
+         * @description The user stopped the reply, or closed the page.
+         */
+        StoppedItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stopped";
+        };
+        /**
+         * TextItem
+         * @description In a stream, these are the next few words, to add to the text before them.
+         */
+        TextItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "text";
+            /** Text */
+            text: string;
+        };
+        /**
+         * ThinkingEvent
+         * @description What the model thinks is never sent.
+         */
+        ThinkingEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "thinking";
+        };
         /** TokenOutput */
         TokenOutput: {
             /** Token */
@@ -782,6 +1221,29 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /**
+         * ToolItem
+         * @description Something Genie is doing. The same id is sent again when it ends.
+         */
+        ToolItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed";
         };
         /**
          * UserKind
@@ -1436,6 +1898,37 @@ export interface operations {
             };
         };
     };
+    watch_order_api_orders__order_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cancel_order_api_orders__order_id__cancel_post: {
         parameters: {
             query?: never;
@@ -1454,6 +1947,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_chat_api_genie_chat_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOutput"] | null;
+                };
+            };
+        };
+    };
+    start_chat_api_genie_chats_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOutput"];
+                };
+            };
+        };
+    };
+    send_message_api_genie_chats__chat_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    place_order_api_genie_chats__chat_id__orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOutput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_rules_api_genie_chats__chat_id__rules_delete: {
+        parameters: {
+            query?: {
+                allergens?: components["schemas"]["Allergen"][];
+                diet?: components["schemas"]["Diet"] | null;
+            };
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRulesOutput"];
                 };
             };
             /** @description Validation Error */

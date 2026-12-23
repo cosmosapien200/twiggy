@@ -14,7 +14,7 @@ Everything you need to build Twiggy's web app against the existing backend. Twig
 
 Build now: sign-up, login, guest access, profile, search, menu, cart, order preview, order tracking and order history.
 
-Not available yet: the Genie chat agent. Leave room for a chat panel, but don't build one or fake its replies. If something needs a backend change, say so instead of working around it.
+The Genie chat agent works through the API, and its panel is next: see [Genie](#genie). If something needs a backend change, say so instead of working around it.
 
 ## Stack
 
@@ -287,7 +287,41 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 
 - **Don't count down from `eta_minutes`.** It is the estimate from checkout, and never changes. The simulator always delivers in 3 minutes. Show the status, and a note that deliveries are sped up for the demo.
 - Show "Cancel" only when `can_cancel` is true. It can still fail with a 409 if the order has just left, so refetch then.
-- **Poll carefully.** Refetch every 5 seconds only on the tracking screen, while the order isn't `DELIVERED` or `CANCELLED` and the tab is visible. The hosted database has limited free hours, and constant polling could use them up and take the demo down. Don't poll anything else.
+- **Or don't poll:** `GET /api/orders/{id}/events` streams the order now and at each change of status, and ends when it is delivered or cancelled. Read it like Genie's replies.
+- **Poll carefully.** Until the screen uses that stream, refetch every 5 seconds only on the tracking screen, while the order isn't `DELIVERED` or `CANCELLED` and the tab is visible. The hosted database has limited free hours, and constant polling could use them up and take the demo down. Don't poll anything else.
+
+## Genie
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/genie/chat` | The latest chat with its messages, or `null` |
+| `POST /api/genie/chats` | Starts a new chat |
+| `POST /api/genie/chats/{id}/messages` | Sends `{text, input_type, page, restaurant_id}` and streams the reply |
+| `POST /api/genie/chats/{id}/orders` | The "Place order" button: `{confirmation_id}` |
+| `DELETE /api/genie/chats/{id}/rules?allergens=peanut&diet=veg` | Removes exactly those rules from this chat |
+
+**Reading a stream:** use `fetch`, because `EventSource` can't send the token. Each `data:` line is one JSON event with a `type`. Ignore lines that start with `:`. To stop a reply, abort the request.
+
+| `type` | What to do |
+|---|---|
+| `thinking` | Show "Thinking…" until something else arrives |
+| `text` | Add it to the text before it |
+| `tool` | Show `label`. The same `id` comes again with its final `state` |
+| `options` | Dish cards |
+| `question` | The question, with a button for each answer. Send the pressed one as a message |
+| `bill` | The bill and a "Place order" button. If `button_only`, say that a yes won't work |
+| `rule` | "Save to profile" (`PUT /api/profile`) and "Remove" (the `DELETE` above) |
+| `order` | A tracking card. Get its status by `order_id` |
+| `cart` | Load the carts again |
+| `stopped` | The user stopped this reply |
+| `error` | The message, and "Try again", which sends the same text again |
+| `done` | The reply is saved, and another message can be sent |
+
+A saved message has the same things in `items`, except `thinking`, `cart` and `done`, with the text already joined.
+
+- **409** when sending means Genie is still replying. **503** means no model is set up.
+- Saved bills may have expired or been ordered. The button's route then answers 409 with the reason.
+- Build bills and prices only from these events, never from Genie's text.
 
 ## Errors
 

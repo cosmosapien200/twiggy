@@ -3,6 +3,13 @@ from collections.abc import Collection
 from app.safety.allergens import unlisted_mentions
 from app.safety.types import Allergen, Diet, FoodType
 
+# Each diet allows only some of what the one before it does.
+_LOOSE_TO_STRICT = [Diet.NONVEG, Diet.EGGETARIAN, Diet.VEG, Diet.JAIN]
+
+
+def stricter_diet(one: Diet, other: Diet) -> Diet:
+    return max(one, other, key=_LOOSE_TO_STRICT.index)
+
 
 def why_unsafe(
     *,

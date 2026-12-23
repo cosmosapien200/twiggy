@@ -208,16 +208,16 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** A photo shows the kind of dish, not that restaurant's version of it, so the footer says so. There is only a light theme.
 
 ### 20. When Genie may place an order
-**Date:** 2026-12-22. Decision 23 covers other agents.
+**Date:** 2026-12-22. Decision 23 covers other agents. Decision 29 has the exact rules.
 
-**Decision:** Genie shows the order and its total, then asks. If the total is ₹2,000 or less, a typed or spoken "yes" is enough for it to place the order. Above that, only the user can, by pressing "Place order". The backend must enforce the limit, not the prompt. This isn't built yet.
+**Decision:** Genie shows the order and its total, then asks. If the total is ₹2,000 or less, a typed or spoken "yes" is enough for it to place the order. Above that, only the user can, by pressing "Place order". The backend must enforce the limit, not the prompt.
 
 **Why:** Ordering by voice should work without touching the screen, but a large order deserves a deliberate press. The contest tests both confirming before an order and asking again above ₹2,000.
 
 **Trade-offs:** A misheard "yes" can place a small order. It can be cancelled until it is out for delivery.
 
 ### 21. MCP server first, then Genie on a local model
-**Date:** 2026-12-22
+**Date:** 2026-12-22. Decision 28 replaces the choice of model.
 
 **Decision:** Build and test the MCP server before starting on the Genie agent. For now, Genie will use Qwen4 35B A3B, running on the project owner's own computer.
 
@@ -244,7 +244,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** Without a popup, we can prove the agent was told to ask, not that it did. Genie must still apply decision 20 itself, by leaving large orders to the button.
 
 ### 24. Sarvam for Hinglish, voice and maybe the live demo
-**Date:** 2026-12-22. Extends decision 21.
+**Date:** 2026-12-22. Extends decision 21. Decision 28 replaces the choice of models. Voice still uses Sarvam.
 
 **Decision:** Build the base Genie and its tests with Qwen4 35B A3B running locally. At the end, add Hinglish and voice with Sarvam: its speech-to-text, its text-to-speech and the Sarvam 105B LLM. If Sarvam 105B passes all the tests Qwen does, it runs all of Genie in the live demo. If it doesn't, we choose another hosted model.
 
@@ -270,6 +270,39 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** Users lose the discounts, and the app feels a little less like a real one. Bringing coupons back for agents means restoring their part of `preview_order`, not just turning the switch on.
 
+### 27. Genie is built with Pydantic AI
+**Date:** 2026-12-23
+
+**Decision:** Genie is an agent in the backend (`app/genie/`), built with Pydantic AI. It uses our own MCP server with the user's own token, plus a few tools that only affect the chat. Replies stream to the web app as server-sent events, and chats are saved in Postgres.
+
+**Why:** Pydantic AI already does what we would otherwise write: the tool loop, streaming, MCP, limits, switching to a second model, and fake models for tests. LangGraph suits workflows with many fixed steps, and Genie is one loop. Using our MCP server means Genie follows the same rules as every other agent, and tests it on every message.
+
+**Trade-offs:** It is a large library that changes often, so its version is limited to 2.x. A reply lives in one server's memory, so a restart ends it, although everything it did is kept.
+
+### 28. Models for Genie
+**Date:** 2026-12-23. Replaces the choice of models in decisions 21 and 24.
+
+**Decision:** Develop with Gemma 4 26B on the project owner's computer. The live site will use Sarvam 105B, with Gemma 4 31B on Google AI Studio as the fallback. Each is only an address, a name and a key in the settings.
+
+**Why:** In a trial of 31 test conversations with a short prompt, Sarvam passed 29 and the local Gemma 27. Sarvam answered in about 2 seconds and cost about ₹0.10 a conversation. The local model is free, so it is used for everyday work.
+
+**Trade-offs:** Sarvam allows 60 requests a minute for the whole site, so the fallback matters at busy times. It hasn't been tested yet. Google may use chats on its free tier to improve its products, so the app must tell users.
+
+### 29. Genie's rules live in code, and never match words
+**Date:** 2026-12-23. Adds detail to decision 20.
+
+**Decision:**
+- **One yes:** Genie can order a bill only if it was shown in an earlier message. A newer bill is accepted only for the same dishes and address, at the same or a lower total. Each yes covers one order.
+- **Above ₹2,000:** only the "Place order" button works.
+- **Hands-free:** the yes must have at least three words, so a noise or stray word can't order.
+- **Allergies and diets said in a chat:** they apply to everything for the rest of that chat, and only add to the profile. Saving them to the profile is the user's choice.
+- **Meaning:** the model decides what the user means. Our code never looks for particular words in a message or a reply.
+- **Speaking:** Genie only speaks when spoken to.
+
+**Why:** A model can be talked into things, or make mistakes, so it must not be able to break these. Lists of words such as "yes" or "peanut" would fail in Hinglish, and look safer than they are. We improve understanding with instructions and thinking instead.
+
+**Trade-offs:** If the model takes something else for a yes, or misses an allergy the user mentions, code can't notice. The user still sees the bill before every order.
+
 ## Proposed
 
 Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
@@ -279,4 +312,3 @@ Not agreed yet. Move an entry to Accepted, with its reasons, once it is decided.
 
 - **Web app routing:** React Router, which decision 9 doesn't mention. Search filters live in the address bar, so a search can be shared or reloaded.
 - **App hosting:** Google Cloud Run or Render.
-- **Genie agent:** a small tool-calling loop we write ourselves. Decisions 21 and 24 cover the models.

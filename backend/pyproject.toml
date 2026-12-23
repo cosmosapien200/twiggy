@@ -10,6 +10,7 @@ dependencies = [
     "mcp>=2.4,<3",
     "psycopg[binary]>=3.3.10",
     "pwdlib[argon2]>=0.4.2",
+    "pydantic-ai-slim[mcp,openai]>=2.84,<3",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
 ]
@@ -46,9 +47,9 @@ root_package = "app"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Features depend one way: mcp -> orders -> cart -> pricing -> catalog"
+name = "Features depend one way: genie -> mcp -> orders -> cart -> pricing -> catalog"
 type = "layers"
-layers = ["app.mcp", "app.orders", "app.cart | app.search", "app.pricing", "app.catalog", "app.locations", "app.safety", "app.core"]
+layers = ["app.genie", "app.mcp", "app.orders", "app.cart | app.search", "app.pricing", "app.catalog", "app.locations", "app.safety", "app.core"]
 
 [[tool.importlinter.contracts]]
 name = "Services and models never import FastAPI"
