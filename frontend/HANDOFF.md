@@ -266,6 +266,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
   "delivery_address": "Bengaluru",
   "eta_minutes": 26,
   "budget": 300,
+  "budget_raised_from": null,
   "over_budget_by": 138.0,
   "is_large": false,
   "cheaper_coupons": []
@@ -276,7 +277,7 @@ Once accepted, quantity changes don't ask again. Compare text only to `null`. Do
 - Disable "Place order" while the request runs. Don't retry it automatically. If the connection drops, check `GET /api/orders` before letting the user try again.
 - **Coupons are off for now.** `cheaper_coupons` is always empty, and any `coupon_code` gets a 422. The web app hides them with `COUPONS_ENABLED` in `src/lib/offers.ts`. The next point applies when they are back.
 - Coupons: preview again with `coupon_code`. A coupon replaces the automatic offer, so the bill can go up. If one is refused, keep showing the earlier bill. `cheaper_coupons` lists those that would lower this bill, cheapest first, with the new total. One with `works_once` can't be used on a second cart. No endpoint lists every coupon. There are three: `TWIGGY50`, `FLAT75` and `BIRYANI20`.
-- `budget` is what the user last told an agent, or else their default budget. It can be null. `over_budget_by` is 0 within it. Here both are only a notice: pressing "Place order" still works. Agents are refused.
+- `budget` is what the user last told an agent, or else their default budget. It can be null. `over_budget_by` is 0 within it. `budget_raised_from` is the earlier budget if an agent raised it for this order, or else null: Genie's bill card must show that. Here both are only a notice: pressing "Place order" still works. Agents are refused.
 - `is_large` means the total is above ₹2,000. AI agents must then ask the user twice. Pressing "Place order" here is enough.
 - `delivery_address` is just the city if the profile has no address. Prompt the user to add one.
 - Placing empties that restaurant's cart, so refresh the list. The other carts and their bills aren't affected.
@@ -311,7 +312,7 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 | `tool` | Show `label`. The same `id` comes again with its final `state` |
 | `options` | Dish cards |
 | `question` | The question, with a button for each answer. Send the pressed one as a message |
-| `bill` | The bill and a "Place order" button. If `button_only`, say that a yes won't work |
+| `bill` | The bill and a "Place order" button. If `is_large`, the button must ask "Are you sure?" before it orders |
 | `rule` | "Save to profile" (`PUT /api/profile`) and "Remove" (the `DELETE` above) |
 | `order` | A tracking card. Get its status by `order_id` |
 | `cart` | Load the carts again |

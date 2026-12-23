@@ -550,10 +550,16 @@ export interface components {
             /** Eta Minutes */
             eta_minutes: number;
             /** Budget */
-            budget: number | null;
+            budget?: number | null;
+            /**
+             * Budget Raised From
+             * @description If set, the budget was raised from this. Tell the user both amounts
+             */
+            budget_raised_from?: number | null;
             /**
              * Over Budget By
              * @description Rupees. If above 0, tell the user both amounts, and ask if they want to go over their budget. The order is refused until the budget changes
+             * @default 0
              */
             over_budget_by: number;
             /**
@@ -608,11 +614,6 @@ export interface components {
              */
             type: "bill";
             bill: components["schemas"]["AgentPreview"];
-            /**
-             * Button Only
-             * @description Too large to order by saying yes
-             */
-            button_only: boolean;
         };
         /**
          * BillOutput
@@ -1047,6 +1048,8 @@ export interface components {
             eta_minutes: number;
             /** Budget */
             budget: number | null;
+            /** Budget Raised From */
+            budget_raised_from: number | null;
             /** Over Budget By */
             over_budget_by: number;
             /** Is Large */

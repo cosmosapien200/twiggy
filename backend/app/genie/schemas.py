@@ -71,7 +71,6 @@ class QuestionItem(BaseModel):
 class BillItem(BaseModel):
     type: Literal["bill"] = "bill"
     bill: AgentPreview
-    button_only: bool = Field(description="Too large to order by saying yes")
 
 
 class RuleItem(BaseModel):

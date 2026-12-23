@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx2
+from pydantic import TypeAdapter, ValidationError
 from pydantic_ai import Agent, RunContext, ToolOutput
 from pydantic_ai.exceptions import ModelRetry, ToolFailed
 from pydantic_ai.mcp import MCPToolset
@@ -20,7 +21,7 @@ from app.cart.service import get_carts
 from app.catalog.service import find_cheaper_twins, get_dishes
 from app.core import db
 from app.core.money import show_rupees
-from app.genie.guard import find_unsafe, is_button_only, why_not_order
+from app.genie.guard import find_asked_again, find_unsafe, why_not_order
 from app.genie.labels import done_label, failed_label, running_label
 from app.genie.models import ChatBill, ChatMessage, InputType
 from app.genie.prompt import INSTRUCTIONS
@@ -30,7 +31,8 @@ from app.genie.tools import ask_user, own_tools
 from app.genie.turn import Turn
 from app.mcp.schemas import AgentPreview
 from app.orders.service import BillFacts, get_bill_facts
-from app.profile.service import get_customer
+from app.profile.schemas import BudgetRupees
+from app.profile.service import get_customer, set_budget
 from app.safety.allergens import parse_allergens
 from app.safety.types import Diet
 
@@ -41,8 +43,14 @@ MAX_RESTAURANTS = 20  # the most that search_restaurants returns
 # How the MCP server describes this tool suits agents with no "Place order" button.
 PLACE_ORDER = """\
 Place the order that the user agreed to. Call this only when they said yes to a bill that you \
-showed in an earlier message. It is refused if the bill is new or has changed, or is above ₹2,000: \
-only the user can place those, with the Place order button."""
+showed in an earlier message. It is refused if the bill is new or has changed. Above ₹2,000 it is \
+also refused after their first yes: ask them again, and call it once more after they reply yes."""
+
+# Other agents may only raise a budget when the user says so. Here the bill card tells the user.
+SET_BUDGET = """\
+Set the most the user will pay for their next order. Bills above it can't be ordered. Call it when \
+they give a budget or change it. If you raise it, tell them: the bill shows the change too, and \
+they must say yes to that bill. After the next order, their usual budget applies again."""
 
 # A reply ends with text, with a question card, or with nothing if a card already says it all.
 agent = Agent(
@@ -94,6 +102,10 @@ class GuardedTools(WrapperToolset[Turn]):
         tools = await super().get_tools(ctx)
         place = tools["place_order"]
         tools["place_order"] = replace(place, tool_def=_describe_place_order(place.tool_def))
+        budget = tools["set_budget"]
+        tools["set_budget"] = replace(
+            budget, tool_def=replace(budget.tool_def, description=SET_BUDGET)
+        )
         return tools
 
     async def call_tool(
@@ -151,18 +163,15 @@ async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, 
     """Refuse a call that breaks a rule, or return the arguments to use."""
     match name:
         case "search_restaurants":
+            await _keep_as_budget(turn, args.get("max_total"))
             return await _add_rules_to_search(turn, args)
         case "add_to_cart":
             args = await _use_cheapest_twin(turn, args)
             await _require_safe(turn, args.get("dish_id"))
         case "update_cart_item" if args.get("quantity") != 0:
             await _require_safe(turn, args.get("dish_id"))
-        case "set_budget":
-            await _require_seen_over_budget(turn, args.get("amount"))
         case "place_order":
-            confirmation_id = args.get("confirmation_id")
-            await _require_agreed(turn, confirmation_id)
-            return {"confirmation_id": confirmation_id}
+            return await _require_agreed(turn, args.get("confirmation_id"))
     return args
 
 
@@ -195,6 +204,8 @@ async def _check_result(
                         "The restaurant sells two dishes with this name, and the cheaper one was "
                         "added. The other is on its menu page, if they ask"
                     )
+            case "set_budget":
+                await _tell_of_raise(session, turn, result)
             case "preview_order":
                 if bad := [dish["name"] for dish in dishes if dish["dish_id"] in unsafe]:
                     raise ToolFailed(
@@ -265,27 +276,38 @@ async def _require_safe(turn: Turn, dish_id: str | None) -> None:
         )
 
 
-async def _require_seen_over_budget(turn: Turn, amount: Any) -> None:
-    """Only raise a budget after the user has seen, in an earlier message, a bill that is over it.
+async def _keep_as_budget(turn: Turn, max_total: Any) -> None:
+    """Make a search's price limit the user's budget, if they have none.
 
-    Otherwise a model can raise it by itself, and then no bill would say that it is over.
+    Models often search with the budget that the user gave, but forget to set it. Then nothing would
+    say that a dearer order is over it.
     """
+    try:
+        rupees = TypeAdapter(BudgetRupees).validate_python(max_total, strict=True)
+    except ValidationError:
+        return  # there is no limit, or the search itself says what is wrong with it
     async with db.SessionLocal() as session:
-        budget = (await get_customer(session, turn.user_id)).budget_paise
-        if budget is None or not isinstance(amount, int | float) or amount * 100 <= budget:
-            return
-        earlier, _ = await _load_shown_bills(session, turn)
-    if not any(bill.total_paise > budget for bill in earlier):
-        raise ToolFailed(
-            f"Not raised. Their budget stays {show_rupees(budget)} until they have seen a bill "
-            "that is over it. You can still show dishes, fill the cart and call preview_order: the "
-            "bill says how far over it is. Then ask if they want to go over it, and end your "
-            "message"
+        if (await get_customer(session, turn.user_id)).budget_paise is None:
+            await set_budget(session, turn.user_id, rupees)
+
+
+async def _tell_of_raise(session: AsyncSession, turn: Turn, result: dict[str, Any]) -> None:
+    before = (await get_customer(session, turn.user_id)).budget_raised_from_paise
+    if before is not None:
+        result["raised_from"] = before // 100
+        result["next"] = (
+            f"Tell the user that you raised their budget from {show_rupees(before)}. If they have "
+            "just said yes to a bill that was over it, call place_order now. Otherwise the next "
+            "bill shows the change, and they must say yes to that bill"
         )
 
 
-async def _require_agreed(turn: Turn, confirmation_id: str | None) -> None:
-    """Only let an order through if the user could have agreed to exactly this bill."""
+async def _require_agreed(turn: Turn, confirmation_id: str | None) -> dict[str, Any]:
+    """Only let an order through if the user could have agreed to exactly this bill.
+
+    Returns the arguments for place_order. The model can't say that the user agreed twice to a large
+    order: that is only true if they were asked again in an earlier message.
+    """
     try:
         wanted = UUID(str(confirmation_id))
     except ValueError as error:
@@ -295,9 +317,12 @@ async def _require_agreed(turn: Turn, confirmation_id: str | None) -> None:
         bill = (await get_bill_facts(session, turn.user_id, {wanted})).get(wanted)
         if bill is None:
             raise ToolFailed("Unknown confirmation id. Call preview_order first")
-        if refusal := why_not_order(bill, earlier, now, turn.input_type, turn.text):
+        customer = await get_customer(session, turn.user_id)
+        if refusal := why_not_order(
+            bill, earlier, now, turn.input_type, turn.text, customer.known_budget_paise
+        ):
             raise ToolFailed(refusal)
-        budget = (await get_customer(session, turn.user_id)).budget_paise
+        budget = customer.budget_paise
         if budget is not None and bill.total_paise > budget:
             # The bill card said so, which means that one yes is enough if the user meant that.
             raise ToolFailed(
@@ -312,6 +337,12 @@ async def _require_agreed(turn: Turn, confirmation_id: str | None) -> None:
                 f"Not placed, because of what the user said in this chat: {names}. Remove it, "
                 "offer something safe, and show the new bill"
             )
+        message_at = (await session.get_one(ChatMessage, turn.message_id)).created_at
+    asked = find_asked_again(bill, earlier, message_at)
+    return {
+        "confirmation_id": str((asked or bill).confirmation_id),
+        "confirmed_again": asked is not None,
+    }
 
 
 async def _load_shown_bills(
@@ -335,14 +366,15 @@ async def _show_bill(session: AsyncSession, turn: Turn, result: dict[str, Any]) 
     bill = AgentPreview.model_validate(result)
     session.add(ChatBill(message_id=turn.message_id, confirmation_id=bill.confirmation_id))
     await session.commit()
-    button_only = is_button_only(round(bill.bill.total * 100))
-    turn.send(BillItem(bill=bill, button_only=button_only))
-    if button_only:
-        ask = "ask them to press the Place order button on it, because this is above ₹2,000"
-    elif turn.input_type == InputType.HANDS_FREE:
+    turn.send(BillItem(bill=bill))
+    if turn.input_type == InputType.HANDS_FREE:
         ask = 'ask them to say "Yes, place the order"'
     else:
         ask = "ask if you should place the order"
+    if bill.budget_raised_from:
+        ask = (
+            f"that you raised their budget from ₹{bill.budget_raised_from} to ₹{bill.budget}, {ask}"
+        )
     if bill.over_budget_by:
         ask = f"that it is ₹{bill.over_budget_by:g} over their ₹{bill.budget} budget, and {ask}"
     return result | {"next": f"The bill is on the user's screen. Say the total, and {ask}"}

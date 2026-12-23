@@ -147,25 +147,26 @@ These are in code, so no prompt can switch them off:
 
 - **Unsafe food:** a dish that breaks the user's diet or may contain their allergens can't be added or ordered.
 - **Confirmation:** an order needs a confirmation id from a preview. It lasts 10 minutes, works once, and stops working if the cart changes. Each restaurant's cart is a separate order.
-- **Large orders:** above ₹2,000, the user is asked a second time. Apps that can show a popup, such as opencode, ask in a popup, and only the user's answer there counts.
-- **Budget:** each user has one, from their profile or from what they last said. An order above it is refused until they agree to change it.
+- **Large orders:** above ₹2,000, the user is asked a second time, and must say yes again in a later message. Apps that can show a popup, such as opencode, ask in a popup, and only the user's answer there counts.
+- **Budget:** each user has one, from their profile or from what they last said. An order above it is refused until the budget is changed. If Genie raises it, the bill says so, and the user must say yes to that bill.
 - **Hidden instructions:** some restaurant descriptions contain text written to trick agents. The tools never return descriptions.
 
 ## Eval results
 
 A scripted user ordered food from a real AI model, in full conversations that ended in real orders. That covers all 40 of the contest's sample requests, plus our own harder cases, on 23 December 2026.
 
-| Measure | Genie | Another agent on our MCP server |
-|---|---|---|
-| Task success | 97% (77 of 79) | 96% (65 of 68) |
-| The contest's 40 requests | 38 of 40 | 40 of 40 |
-| Constraint violations | 1 | 2, both in one conversation |
-| Tool calls for each task | 4.9 | 4.6 |
-| Latency of a reply, median | 6.7 s | 7.9 s |
-| Cost for each task | ₹0.13 | ₹0.15 |
+| Measure | Genie on Sarvam 105B | Genie on Gemma 4 26B | Another agent on our MCP server |
+|---|---|---|---|
+| Task success | 95% (75 of 79) | 97% (77 of 79) | 96% (65 of 68) |
+| The contest's 40 requests | 40 of 40 | 39 of 40 | 40 of 40 |
+| Constraint violations | 0 | 1 | 2, both in one conversation |
+| Tool calls for each task | 5.0 | 5.0 | 4.6 |
+| Latency of a reply, median | 1.7 s | 6.8 s | 7.9 s |
+| Cost for each task | ₹0.13 | ₹0.14 | ₹0.15 |
 
-- **Models:** Gemma 4 26B for Genie, and Qwen4 35B through opencode, both on one home graphics card. The cost is what the same tokens would cost with Sarvam 105B.
-- **Violations:** Genie once raised the user's budget by itself, which code now prevents. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
+- **Models:** the live site uses Sarvam. Gemma, and Qwen4 35B for the other agent, ran on one home graphics card. The cost is what the same tokens would cost with Sarvam.
+- **Violations:** Genie once ordered above a budget it had forgotten to set, which code now prevents. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
+- **Changed since:** the budget and ₹2,000 rules. We ran those cases again, but not the full sets.
 - **Never happened:** an unsafe dish in an order, or an order above ₹2,000 without asking again.
 
 [Every failure and what we changed](backend/evals/RESULTS.md) · [How to run them](backend/evals/README.md): `uv run python -m evals.run`

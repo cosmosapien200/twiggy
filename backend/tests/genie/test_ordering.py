@@ -36,7 +36,6 @@ async def test_order_after_seeing_the_bill(chat):
     events = await chat.say("dish d1 please", [add()], [BILL], "That is ₹220. Shall I order?")
     bill = only(events, "bill")
     assert bill["bill"]["bill"]["total"] == 220
-    assert bill["button_only"] is False
     assert await chat.orders() == []
     seen = result_of(chat.model.requests[-1][0], "preview_order")["bill"]["total"]
     assert str(seen) == "220"  # the model would repeat "220.0" to the user
@@ -142,30 +141,96 @@ async def test_two_restaurants_can_share_one_yes_if_both_bills_were_shown(chat):
     assert {order["restaurant_id"] for order in await chat.orders()} == {"r1", "r2"}
 
 
-@pytest.mark.parametrize(("price", "orders"), [(198000, 1), (198100, 0)])
-async def test_above_2000_only_the_button_works(chat, session, price, orders):
+@pytest.mark.parametrize(("price", "yeses"), [(198000, 1), (198100, 2)])
+async def test_above_2000_needs_a_second_yes(chat, session, fake_clock, price, yeses):
     dish = await session.get_one(type(make_dish()), "d1")
     dish.price_paise = price
     await session.commit()
-    events = await chat.say("d1", [add()], [BILL], "Here is the bill")
-    bill = only(events, "bill")
-    assert bill["button_only"] is (orders == 0)
-
-    await chat.say("yes", place_last_bill, "Done")
-    await chat.say("yes, I'm sure, haan pakka", place_last_bill, "Done")
-    assert len(await chat.orders()) == orders
-
-    response = await chat.press(bill["bill"]["confirmation_id"])
-    assert response.status_code == (409 if orders else 201)
+    events = await chat.say("d1", [add()], [BILL], "Here is the bill. Order it?")
+    assert only(events, "bill")["bill"]["is_large"] is (yeses == 2)
+    for said in range(1, yeses + 1):
+        fake_clock.advance(seconds=10)
+        assert await chat.orders() == []
+        await chat.say("yes", place_last_bill, f"Answer {said}")
     assert len(await chat.orders()) == 1
 
 
-async def test_confirmed_again_does_not_get_past_the_limit(chat):
-    events = await chat.say("d2 x 7", [add("d2", 7)], [BILL], "₹2,120")
-    bill_id = only(events, "bill")["bill"]["confirmation_id"]
-    insist = [("place_order", {"confirmation_id": bill_id, "confirmed_again": True})]
-    await chat.say("yes", insist, insist, "Please press the button")
-    assert await chat.orders() == []
+@pytest.fixture
+async def large(chat, fake_clock):
+    """A chat with a bill for ₹2,120, which the user hasn't answered yet."""
+    await chat.say("d2 x 7", [add("d2", 7)], [BILL], "₹2,120. Order it?")
+    fake_clock.advance(seconds=10)
+    return chat
+
+
+async def test_the_model_cannot_claim_the_second_yes(large, fake_clock):
+    def insist(messages):
+        [(name, args)] = place_last_bill(messages)
+        return [(name, args | {"confirmed_again": True})]
+
+    await large.say("yes, and I'm sure", insist, insist, "₹2,120. Are you sure?")
+    assert "must agree twice" in await large.refusal()
+    assert await large.orders() == []
+    fake_clock.advance(seconds=10)
+    await large.say("yes", place_last_bill, "Ordered!")
+    assert len(await large.orders()) == 1
+
+
+@pytest.mark.parametrize("in_which_reply", [1, 2])
+async def test_the_same_bill_again_does_not_need_a_third_yes(large, fake_clock, in_which_reply):
+    again = [[], []]
+    again[in_which_reply - 1] = [[BILL]]
+    await large.say("yes", place_last_bill, *again[0], "₹2,120. Are you sure?")
+    fake_clock.advance(seconds=10)
+    await large.say("yes", *again[1], place_last_bill, "Ordered!")
+    assert len(await large.orders()) == 1
+
+
+async def test_a_changed_large_order_starts_over(large, fake_clock):
+    await large.say("yes", place_last_bill, "₹2,120. Are you sure?")
+    fake_clock.advance(seconds=10)
+    more = [("update_cart_item", {"dish_id": "d2", "quantity": 8})]
+    await large.say("yes, but 8", more, [BILL], place_last_bill, "₹2,420. Order it?")
+    for orders in (0, 1):
+        fake_clock.advance(seconds=10)
+        await large.say("yes", place_last_bill, "Hm")
+        assert len(await large.orders()) == orders
+
+
+async def test_a_large_order_that_expired_starts_over(large, fake_clock):
+    await large.say("yes", place_last_bill, "₹2,120. Are you sure?")
+    fake_clock.advance(minutes=11)
+    await large.say("yes", [BILL], place_last_bill, "₹2,120. Are you sure?")
+    assert await large.orders() == []
+    fake_clock.advance(seconds=10)
+    await large.say("yes", place_last_bill, "Ordered!")
+    assert len(await large.orders()) == 1
+
+
+async def test_a_second_large_order_needs_two_yeses_of_its_own(large, fake_clock):
+    for orders in (0, 1):
+        await large.say("yes", place_last_bill, "Hm")
+        assert len(await large.orders()) == orders
+        fake_clock.advance(seconds=10)
+    await large.say("the same again", [add("d2", 7)], [BILL], "₹2,120. Order it?")
+    fake_clock.advance(seconds=10)
+    await large.say("yes", place_last_bill, "Are you sure?")
+    assert len(await large.orders()) == 1
+
+
+async def test_large_and_over_the_budget_still_takes_two(open_chat, menu, fake_clock):
+    chat = await open_chat(budget=300)
+    await chat.say("d2 x 7", [add("d2", 7)], [BILL], "₹2,120, ₹1,820 over. Order it?")
+    raise_it = [("set_budget", {"amount": 2120})]
+    for steps, orders in (([raise_it, place_last_bill], 0), ([place_last_bill], 1)):
+        fake_clock.advance(seconds=10)
+        await chat.say("yes", *steps, "Hm")
+        assert len(await chat.orders()) == orders
+
+
+async def test_the_button_places_a_large_order(large):
+    bill = result_of(large.model.requests[-1][0], "preview_order")
+    assert (await large.press(bill["confirmation_id"])).status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -243,21 +308,65 @@ async def test_one_yes_can_go_over_the_budget(open_chat, menu):
     assert "set_budget" in await chat.refusal()
     assert await chat.orders() == []
     events = await chat.say("yes, go over it", go_over_budget(220), place_last_bill, "Ordered!")
-    assert "Set the budget to ₹220" in [event.get("label") for event in events]
+    assert "Raised the budget from ₹200 to ₹220" in [event.get("label") for event in events]
     assert len(await chat.orders()) == 1
 
 
-async def test_only_a_bill_over_the_budget_lets_genie_raise_it(open_chat, menu):
+async def test_a_raised_budget_is_shown_and_needs_a_yes(open_chat, menu):
+    chat = await open_chat(budget=150)
+    events = await chat.say("make it 300", go_over_budget(300), "Done, ₹300 instead of ₹150")
+    assert "Raised the budget from ₹150 to ₹300" in [event.get("label") for event in events]
+
+    events = await chat.say("d1", [add()], [BILL], place_last_bill, "₹220. Order it?")
+    assert await chat.orders() == []  # not in the same message as the bill
+    bill = only(events, "bill")["bill"]
+    assert (bill["budget"], bill["budget_raised_from"], bill["over_budget_by"]) == (300, 150, 0)
+    said = result_of(chat.model.requests[-1][0], "preview_order")["next"]
+    assert "raised their budget from ₹150 to ₹300" in said
+
+    await chat.say("yes", place_last_bill, "Ordered!")
+    assert len(await chat.orders()) == 1
+    # The next order starts from the usual budget.
+    events = await chat.say("again", [add()], [BILL], "₹70 over. Order it?")
+    bill = only(events, "bill")["bill"]
+    assert (bill["budget"], bill["budget_raised_from"], bill["over_budget_by"]) == (150, None, 70)
+
+
+async def test_a_raise_after_the_bill_needs_a_new_bill(open_chat, menu):
+    """The bill was within the budget when it was shown, so it couldn't warn the user."""
     chat = await open_chat(budget=300)
-    await chat.say("under 200", go_over_budget(200), "Ok")  # lowering it is always fine
-    await chat.say("your first suggestion", go_over_budget(250), "Hm")
-    assert "Not raised. Their budget stays ₹200" in await chat.refusal()
-    # A bill from this same message doesn't count, because the user hasn't answered it.
-    events = await chat.say("d1 then", [add()], [BILL], go_over_budget(250), "₹20 over. Ok?")
-    assert only(events, "bill")["bill"]["over_budget_by"] == 20
-    assert "Not raised" in await chat.refusal()
-    await chat.say("yes", go_over_budget(220), place_last_bill, "Ordered!")
+    await chat.say("d1", [add()], [BILL], "₹220. Order it?")
+    await chat.say(
+        "yes, but my budget is 200", go_over_budget(200), go_over_budget(250), place_last_bill, "Hm"
+    )
+    assert "the bill they saw didn't say so" in await chat.refusal()
+    assert await chat.orders() == []
+
+    events = await chat.say("ok", [BILL], "₹220, and I raised your budget from ₹200. Ok?")
+    assert only(events, "bill")["bill"]["budget_raised_from"] == 200
+    await chat.say("yes", place_last_bill, "Ordered!")
     assert len(await chat.orders()) == 1
+
+
+async def test_raising_twice_still_shows_the_first_budget(open_chat, menu):
+    chat = await open_chat(budget=100)
+    await chat.say("more", go_over_budget(200), go_over_budget(300), "₹300 now")
+    events = await chat.say("d1", [add()], [BILL], "₹220. Order it?")
+    assert only(events, "bill")["bill"]["budget_raised_from"] == 100
+    events = await chat.say("back to 90", go_over_budget(90), [BILL], "₹130 over")
+    bill = only(events, "bill")["bill"]
+    assert (bill["budget_raised_from"], bill["over_budget_by"]) == (None, 130)
+
+
+@pytest.mark.parametrize(("saved", "kept"), [(None, 150), (500, 500)])
+async def test_a_price_limit_becomes_the_budget_if_there_is_none(open_chat, menu, saved, kept):
+    chat = await open_chat(budget=saved)
+    await chat.say("under 150", [("search_restaurants", {"max_total": 150})], "Nothing fits")
+    # A wider search afterwards doesn't change it.
+    await chat.say("hm", [("search_restaurants", {"max_total": 400})], "What about d1?", "d1?")
+    events = await chat.say("ok, d1", [add()], [BILL], "₹220. Order it?")
+    bill = only(events, "bill")["bill"]
+    assert (bill["budget"], bill["over_budget_by"]) == (kept, max(0, 220 - kept))
 
 
 async def test_the_button_may_go_over_the_budget(open_chat, menu):

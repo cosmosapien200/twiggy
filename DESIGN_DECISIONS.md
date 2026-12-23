@@ -208,7 +208,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** A photo shows the kind of dish, not that restaurant's version of it, so the footer says so. There is only a light theme.
 
 ### 20. When Genie may place an order
-**Date:** 2026-12-22. Decision 23 covers other agents. Decision 29 has the exact rules.
+**Date:** 2026-12-22. Decision 23 covers other agents. Decision 29 has the exact rules. The button-only rule above ₹2,000 is superseded by [decision 32](#32-a-second-yes-in-chat-is-enough-above-2000).
 
 **Decision:** Genie shows the order and its total, then asks. If the total is ₹2,000 or less, a typed or spoken "yes" is enough for it to place the order. Above that, only the user can, by pressing "Place order". The backend must enforce the limit, not the prompt.
 
@@ -241,7 +241,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Why:** The contest asks for "asks again above ₹2,000" in code. Other apps have no "Place order" button, so decision 20 alone would make large orders impossible there.
 
-**Trade-offs:** Without a popup, we can prove the agent was told to ask, not that it did. Genie must still apply decision 20 itself, by leaving large orders to the button.
+**Trade-offs:** Without a popup, we can prove the agent was told to ask, not that it did. Genie also asks twice, by [decision 32](#32-a-second-yes-in-chat-is-enough-above-2000).
 
 ### 24. Sarvam for Hinglish, voice and maybe the live demo
 **Date:** 2026-12-22. Extends decision 21. Decision 28 replaces the choice of models. Voice still uses Sarvam.
@@ -293,7 +293,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Decision:**
 - **One yes:** Genie can order a bill only if it was shown in an earlier message. A newer bill is accepted only for the same dishes and address, at the same or a lower total. Each yes covers one order.
-- **Above ₹2,000:** only the "Place order" button works.
+- **Above ₹2,000:** only the "Place order" button works. **Superseded by [decision 32](#32-a-second-yes-in-chat-is-enough-above-2000).**
 - **Hands-free:** the yes must have at least three words, so a noise or stray word can't order.
 - **Allergies and diets said in a chat:** they apply to everything for the rest of that chat, and only add to the profile. Saving them to the profile is the user's choice.
 - **Meaning:** the model decides what the user means. Our code never looks for particular words in a message or a reply.
@@ -311,12 +311,39 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Decision:** Every user has a current budget for one order. It starts as the default budget in their profile, which the contest requires. An agent's order above it is refused until the agent changes the budget with a new tool, `set_budget`. The next order puts the default back.
 - The first refusal tells the agent to ask the user. It doesn't mention `set_budget`, because our model once retried at once when a refusal explained how.
 - A search with a price limit reminds the agent to set the budget too.
-- In Genie, one yes is still enough: the bill card shows how far over the budget it is, and Genie changes the budget when the user agrees. Code only lets Genie raise it after such a bill in an earlier message, because Gemma once raised it by itself.
+- In Genie, one yes is still enough: the bill card shows how far over the budget it is, and Genie changes the budget when the user agrees. Code only lets Genie raise it after such a bill in an earlier message, because Gemma once raised it by itself. **That last rule is superseded by [decision 31](#31-genie-may-raise-the-budget-if-the-user-is-told).**
 - A person pressing "Place order", or answering a client's popup, may go over it.
 
 **Why:** The hidden tests include budget traps. Until now we only told the agent that a bill was over the budget, and nothing stopped the order.
 
-**Trade-offs:** For other agents, code can prove that the budget was changed on purpose, not that the user asked for it. In Genie, "make it 300 instead" only takes effect once a bill above the old budget has been shown. One more tool gives models one more thing to get wrong. A budget can't be split between orders from several restaurants: it applies to each.
+**Trade-offs:** For other agents, code can prove that the budget was changed on purpose, not that the user asked for it. One more tool gives models one more thing to get wrong. A budget can't be split between orders from several restaurants: it applies to each.
+
+### 31. Genie may raise the budget if the user is told
+**Date:** 2026-12-23. Replaces one rule in decision 30.
+
+**Decision:** Genie can raise the budget at any time, but the user must be told, and must say yes before anything is ordered.
+- We save the budget from before the raise. Until the order is placed, every bill says "Budget raised from ₹150 to ₹300".
+- Above the budget the user knows of, code only accepts a yes to a bill that said so: either that it was over the budget, or that the budget was raised.
+- If the user has no budget, a price limit in Genie's search becomes their budget.
+
+**Why:** Under the old rule, "make it 300 instead" didn't work until a bill had gone over ₹150. Code can't tell who wanted the raise without matching words, so it makes sure the user sees it instead. The search rule is there because both Gemma and Sarvam sometimes searched under ₹150 but never set the budget, so a ₹184 bill didn't say it was over.
+
+**Trade-offs:** Genie can still raise a budget nobody asked it to raise. The user finds out from the bill, before ordering. A price limit that Genie picks itself, with no budget set, also becomes the budget, so a bill may mention one that the user never gave. Other agents still get only a reminder, because our server can't see what they show.
+
+### 32. A second yes in chat is enough above ₹2,000
+**Date:** 2026-12-23. Replaces the button-only rule in decisions 20 and 29.
+
+**Decision:** Above ₹2,000, Genie must ask a second time, and a second yes in a later message places the order. Code enforces this: the first try is always refused and recorded, and Genie can't claim the second yes itself. The "Place order" button still works, and also asks a second time.
+
+**Why:** The contest only asks for a second confirmation. This also makes large orders possible without touching the screen, and gives Genie the same rule as other agents.
+
+**Trade-offs:** The model decides whether the second message is a yes, as it does for the first. If the bill expires or the order changes in between, the user must say yes twice again.
+
+## Suggested alternatives
+
+Ideas we considered and aren't using. They may be worth another look.
+
+- **Button-only approval above ₹2,000:** only a press of "Place order" on the bill card places a large order, and nothing said in chat can. This was our rule until decision 32. It is safer, because a model can't mistake a message for a yes, but it goes beyond the contest's rule and rules out ordering by voice.
 
 ## Proposed
 

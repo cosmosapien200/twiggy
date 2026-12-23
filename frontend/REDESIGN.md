@@ -40,7 +40,7 @@ Genie is the AI assistant: a golden genie, opened from a round button in the cor
 
 - **Wide screens:** a panel on the right with two tabs, **Chat** and **Your carts**. The page stays usable beside it, and a menu's own cart column makes way for it.
 - **Phones:** the panel covers the screen. Opening a menu or order from the chat closes it.
-- **Artwork:** `genie-happy` welcomes, `genie-suggests` invites, and `genie-tied` appears when only the user can act. Two are animated: `genie-blinks` is the round button, and `genie-thinks` shows while Genie works. `MovingGenie` shows a still picture to people who ask for less motion. The puppy is Twiggy, who delivers. Never use the puppy as Genie.
+- **Artwork:** `genie-happy` welcomes, `genie-suggests` invites, and `genie-tied` appears when an order above ₹2,000 needs a second yes. Two are animated: `genie-blinks` is the round button, and `genie-thinks` shows while Genie works. `MovingGenie` shows a still picture to people who ask for less motion. The puppy is Twiggy, who delivers. Never use the puppy as Genie.
 - **While Genie works:** each step appears in plain words, such as "Found 10 dishes", with the thinking genie below until the answer starts.
 - **Dish cards** have the app's own "Add" button and stepper (`DishControl`), and keep working later in the chat. Adding sends no message: Genie gets the current carts with the next one. If the user can't have a dish any more, its card says "Not safe for you" instead.
 - **A bill** that no longer matches the cart offers a new bill instead of "Place order".
