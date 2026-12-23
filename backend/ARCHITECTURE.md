@@ -11,6 +11,7 @@ backend/
   app/
     main.py        # creates the app and connects the routes
     models.py      # imports every feature's models so Alembic sees all tables
+    static/        # the picture on the root page
     core/          # config, database session, security helpers, errors
     safety/        # diet and allergen rules, as plain functions
     auth/          # sign-up, login, tokens, eval token
