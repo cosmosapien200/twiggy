@@ -1,9 +1,11 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+from app.models import Offer
 from seed.load import DATASET, load
 from tests.helpers import make_dish, make_restaurant, new_user, save
 from tests.mcp.agent import Refused
@@ -105,6 +107,49 @@ def test_mcp_code_never_allows_unsafe_dishes():
     assert not [file.name for file in files if "allow_unsafe=" in file.read_text()]
 
 
+async def test_an_empty_search_offers_safe_dishes_instead(client, session, restaurant, open_agent):
+    """With only an empty list, a model kept guessing words, once with 69 calls."""
+    cheap = make_dish("d7", name="Idli", price_paise=5000)
+    await save(
+        session,
+        make_restaurant("r2", cuisine="Desserts", city="Pune", dishes=[make_dish("d9")]),
+        make_restaurant("r3", cuisine="Seafood", is_open=False, dishes=[make_dish("d8")]),
+        make_restaurant("r4", cuisine="South Indian", dishes=[cheap]),
+    )
+
+    async def look(**wanted):
+        found = await agent("search_restaurants", **wanted)
+        assert found["results"] == []
+        others = {d["name"] for r in found["alternatives"] for d in r["dishes"]}
+        return found["note"], others, found["cuisines_in_city"]
+
+    async with open_agent(await new_user(client, diet="veg", allergens=["peanut"])) as agent:
+        note, others, cuisines = await look(cuisine="Desserts")
+        assert note.startswith('No dish matches "Desserts"')
+        assert (others, cuisines) == ({"Dal", "Idli"}, ["North Indian", "South Indian"])
+
+        # Price limits are kept if anything fits them, and only then dropped.
+        assert (await look(dish="cake", max_total=100))[1] == {"Idli"}
+        found = await agent("search_restaurants", dish="cake", max_total=10)
+        assert "outside those limits" in found["note"]
+        offered = [dish["name"] for r in found["alternatives"] for dish in r["dishes"]]
+        assert offered == ["Idli", "Dal"]  # cheapest first
+
+        # A named restaurant's own dishes come first.
+        note, others, _ = await look(query="Restaurant r4", dish="cake")
+        assert (others, 'What "Restaurant r4" has instead' in note) == ({"Idli"}, True)
+
+        # What the user can't eat is explained, and allergens from the chat still count.
+        assert "none is safe for this user: It contains peanut" in (await look(dish="satay"))[0]
+
+        # A closed restaurant isn't the same as one that doesn't exist.
+        assert "closed now: Restaurant r3" in (await look(query="Restaurant r3"))[0]
+        assert "closed now: Restaurant r3" in (await look(cuisine="Seafood"))[0]
+
+        found = await agent("search_restaurants")
+        assert (found["note"], found["alternatives"]) == (None, [])
+
+
 # Cart
 
 
@@ -178,3 +223,71 @@ async def test_users_cant_reach_each_others_orders(client, restaurant, open_agen
                 await ben(tool, order_id=order["order_id"])
         with pytest.raises(Refused, match="no orders yet"):
             await ben("track_order")
+        assert (await ben("list_orders"))["orders"] == []
+
+
+async def test_place_order_refuses_arguments_it_would_ignore(client, restaurant, open_agent):
+    """A model sent a coupon code here. Ignoring it charged more than the user had agreed to."""
+    user = await new_user(client)
+    async with open_agent(user) as agent:
+        await agent("add_to_cart", dish_id="d1")
+        id_ = (await agent("preview_order"))["confirmation_id"]
+        with pytest.raises(Refused, match="coupon_code"):
+            await agent("place_order", confirmation_id=id_, coupon_code="SAVE50")
+        assert (await agent("list_orders"))["orders"] == []
+        await agent("place_order", confirmation_id=id_)
+
+
+# Past orders and coupons
+
+
+async def order(agent, dish_id: str) -> str:
+    await agent("add_to_cart", dish_id=dish_id)
+    shown = await agent("preview_order")
+    placed = await agent("place_order", confirmation_id=shown["confirmation_id"])
+    return placed["order_id"]
+
+
+async def test_past_orders_are_listed_newest_first(client, restaurant, open_agent, fake_clock):
+    async with open_agent(await new_user(client)) as agent:
+        first = await order(agent, "d1")
+        fake_clock.advance(minutes=1)
+        second = await order(agent, "d3")
+        listed = (await agent("list_orders"))["orders"]
+        assert [past["order_id"] for past in listed] == [second, first]
+        assert [item["dish_id"] for item in listed[1]["items"]] == ["d1"]
+        assert len((await agent("list_orders", limit=1))["orders"]) == 1
+        with pytest.raises(Refused, match="limit"):
+            await agent("list_orders", limit=21)
+
+
+async def test_repeating_an_order_still_checks_the_profile(client, restaurant, open_agent):
+    user = await new_user(client)
+    async with open_agent(user) as agent:
+        await order(agent, "d2")
+        profile = (await client.get("/api/profile", headers=user)).json()
+        changed = await client.put(
+            "/api/profile", headers=user, json=profile | {"allergens": ["peanut"]}
+        )
+        assert changed.status_code == 200
+        dish_id = (await agent("list_orders"))["orders"][0]["items"][0]["dish_id"]
+        with pytest.raises(Refused, match="contains peanut"):
+            await agent("add_to_cart", dish_id=dish_id)
+
+
+async def test_an_agent_can_use_a_coupon_from_the_preview(client, session, restaurant, open_agent):
+    coupon = Offer(
+        code="SAVE50",
+        title="₹50 off",
+        discount_type="flat",
+        amount_off_paise=5000,
+        scope="all",
+        starts_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    await save(session, coupon)
+    async with open_agent(await new_user(client)) as agent:
+        await agent("add_to_cart", dish_id="d1")
+        offered = (await agent("preview_order"))["cheaper_coupons"]
+        assert offered == [{"code": "SAVE50", "title": "₹50 off", "total": 170}]
+        shown = await agent("preview_order", coupon_code=offered[0]["code"])
+        assert (shown["bill"]["total"], shown["cheaper_coupons"]) == (170, [])

@@ -20,3 +20,6 @@ __pycache__/
 
 # Personal study notes
 notes/
+
+# Full eval conversations. Their summaries are in backend/evals/results/
+backend/evals/raw/

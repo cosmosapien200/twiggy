@@ -228,9 +228,9 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 ### 22. MCP server inside the backend
 **Date:** 2026-12-22
 
-**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item`. It never sends restaurant or dish descriptions.
+**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item` and, since 2026-12-23, `list_orders`. It never sends restaurant or dish descriptions.
 
-**Why:** It calls the same services as the web app, so every safety rule applies to agents too, and there is only one thing to deploy. None of the eight tools can remove a dish, which "swap the paneer" needs. Eight descriptions in the dataset hide instructions for agents. We tried filtering them with Llama Prompt Guard 2, but at its normal cutoff it caught only three. The others just repeat the cuisine and city.
+**Why:** It calls the same services as the web app, so every safety rule applies to agents too, and there is only one thing to deploy. None of the eight tools can remove a dish, which "swap the paneer" needs, or see past orders, which "order my usual" needs. Coupons are part of `preview_order` instead of another tool, because more tools make it easier for a model to pick the wrong one. Eight descriptions in the dataset hide instructions for agents. We tried filtering them with Llama Prompt Guard 2, but at its normal cutoff it caught only three. The others just repeat the cuisine and city.
 
 **Trade-offs:** Agents can't use a description even when it is helpful. There is no OAuth login, so apps that only support that can't connect without a bridge such as `mcp-remote`.
 

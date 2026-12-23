@@ -316,3 +316,28 @@ async def test_coupon_use_limit_ignores_cancelled_orders(client, session, restau
     assert (await preview(client, user, coupon_code="HALF")).status_code == 409
     await client.post(f"/api/orders/{order['id']}/cancel", headers=user)
     assert (await preview(client, user, coupon_code="HALF")).status_code == 200
+
+
+async def test_preview_lists_only_coupons_that_lower_the_bill(client, session, restaurant, user):
+    flat = {"discount_type": "flat", "percent_off": None, "max_discount_paise": None}
+    await add_coupon(session, max_uses_per_user=1)  # ₹100 off
+    await add_coupon(session, code="FLAT50", amount_off_paise=5000, **flat)
+    await add_coupon(session, code="BIGGER", amount_off_paise=9000, min_order_paise=90000, **flat)
+    await add_coupon(session, code="ELSEWHERE", amount_off_paise=9000, **flat | {"scope": "dishes"})
+    await add_coupon(session, code="ENDED", ends_at=datetime(2026, 12, 2, tzinfo=UTC))
+    # Applies by itself, so a coupon must beat it.
+    await add_coupon(session, code=None, amount_off_paise=2000, **flat)
+
+    async def cheaper(**body):
+        shown = (await preview(client, user, **body)).json()
+        return shown["bill"]["total"], [(c["code"], c["total"]) for c in shown["cheaper_coupons"]]
+
+    total, coupons = await cheaper()
+    assert coupons == [("HALF", total - 80), ("FLAT50", total - 30)]
+    # The promised total is the one you get.
+    assert await cheaper(coupon_code="HALF") == (total - 80, [])
+    assert await cheaper(coupon_code="FLAT50") == (total - 30, [("HALF", total - 80)])
+
+    await confirm(client, user, coupon_code="HALF")
+    await add(client, user, restaurant.dishes[0], 2)
+    assert await cheaper() == (total, [("FLAT50", total - 30)])

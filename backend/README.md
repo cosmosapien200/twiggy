@@ -90,6 +90,8 @@ Send the token as `Authorization: Bearer <token>`. Tokens last 30 days. All mone
 
 The same app serves an MCP server at `/mcp`, using the same tokens. The [main README](../README.md) shows how to connect a client.
 
+To check that a real model uses the tools sensibly, run the [evals](evals/README.md).
+
 ### Get a test token
 
 ```bash

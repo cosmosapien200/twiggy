@@ -77,6 +77,11 @@ async def load_automatic_offers(session: AsyncSession, now: datetime) -> list[Of
     return await _with_limits(session, list(offers))
 
 
+async def load_coupons(session: AsyncSession, now: datetime) -> list[OfferRule]:
+    offers = await session.scalars(select(Offer).where(Offer.code.is_not(None), *_is_running(now)))
+    return await _with_limits(session, list(offers))
+
+
 async def find_coupon(session: AsyncSession, code: str, now: datetime) -> OfferRule:
     offer = await session.scalar(
         select(Offer).where(Offer.code == code.strip().upper(), *_is_running(now))
