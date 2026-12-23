@@ -1,0 +1,8 @@
+# Leave everything out, .env above all, except what the image needs.
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!migrations
+!app
+**/__pycache__

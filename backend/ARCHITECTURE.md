@@ -27,6 +27,7 @@ backend/
   migrations/
   tests/           # same folders as app/
   evals/           # conversations between a real model and the MCP server
+  Dockerfile       # the image for hosting: the API and migrations only
 ```
 
 ## Files in a feature
