@@ -8,8 +8,12 @@ import { cartAt, useCarts, useProfile } from './api/queries'
 import { Logo } from './components/twig'
 import { CartActionsProvider } from './features/cart-actions'
 import { useDebouncedInput } from './features/filters'
+import { useGenie } from './features/genie/genie-context'
+import { GenieProvider } from './features/genie/genie-provider'
+import { GenieButton, GeniePanel } from './features/genie/panel'
 import { countItems, plural, rupees, totalOf } from './lib/format'
 import { useSession } from './lib/session'
+import { useWide } from './lib/use-wide'
 
 const TABS = [
   { to: '/', label: 'Home', icon: House },
@@ -26,10 +30,25 @@ export function Shell() {
     const from = pathname === '/' && !search ? undefined : pathname + search
     return <Navigate to={expired ? '/login' : '/welcome'} state={{ from }} replace />
   }
-  const finding = pathname === '/' || pathname === '/search'
   // The key gives a new user a fresh screen, with nothing left over from the last one.
   return (
     <CartActionsProvider key={token}>
+      <GenieProvider>
+        <Frame />
+        <GeniePanel />
+      </GenieProvider>
+    </CartActionsProvider>
+  )
+}
+
+function Frame() {
+  const { pathname } = useLocation()
+  const { open } = useGenie()
+  const wide = useWide()
+  const finding = pathname === '/' || pathname === '/search'
+  return (
+    // On a phone the panel covers everything, so the page behind it can't be reached.
+    <div inert={open && !wide}>
       <a
         href="#content"
         className="fixed top-2 left-2 z-50 -translate-y-20 rounded-md bg-primary px-4 py-2 font-bold text-primary-foreground focus:translate-y-0"
@@ -54,19 +73,22 @@ export function Shell() {
           </nav>
         </div>
       </header>
-      <main id="content" tabIndex={-1} className="pb-40 outline-none md:pb-16">
+      <main id="content" tabIndex={-1} className={cn('@container/page pb-52 outline-none md:pb-32', open && 'lg:mr-[25rem]')}>
         <Outlet />
         <footer className="mx-auto mt-14 max-w-[80rem] px-4 text-sm text-muted-foreground sm:px-6">
           Photos show the kind of dish, not the restaurant's own.{' '}
           <Link to="/credits" className="font-semibold underline underline-offset-4">Photo credits</Link>
         </footer>
       </main>
-      <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
-        <CartBar />
-        <Tabs />
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30">
+        <GenieButton />
+        <div className="pointer-events-auto md:hidden">
+          <CartBar />
+          <Tabs />
+        </div>
       </div>
       <ScrollRestoration />
-    </CartActionsProvider>
+    </div>
   )
 }
 

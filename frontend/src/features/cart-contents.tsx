@@ -93,7 +93,7 @@ export function CheckoutButton({ cart }: { cart: Cart }) {
   )
 }
 
-/** This restaurant's cart, beside its menu on wide screens. Genie's chat can share this column later. */
+/** This restaurant's cart, beside its menu on wide screens. Genie's panel replaces it. */
 export function CartAside({ restaurant }: { restaurant: { id: string; name: string } }) {
   const { data: carts, isPending, isError, refetch } = useCarts()
   const cart = cartAt(carts, restaurant.id)

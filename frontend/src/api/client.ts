@@ -49,18 +49,20 @@ export const serverNow = () => Date.now() + clockOffset
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
-export async function request<T>(
-  method: Method,
-  path: string,
-  { body, signal }: { body?: unknown; signal?: AbortSignal } = {},
-): Promise<T> {
+interface Options {
+  body?: unknown
+  signal?: AbortSignal
+}
+
+/** Send a request, and return the reply with its text, or without it if it should be streamed. */
+async function send(method: Method, path: string, { body, signal }: Options, stream: boolean) {
   const token = getToken()
   const headers = new Headers()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
 
   let response: Response
-  let text: string
+  let text = ''
   try {
     response = await fetch(`/api${path}`, {
       method,
@@ -68,7 +70,7 @@ export async function request<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     })
-    text = await response.text()
+    if (!stream || !response.ok) text = await response.text()
   } catch (error) {
     if (signal?.aborted) throw error
     throw new ApiError(0, null)
@@ -78,10 +80,40 @@ export async function request<T>(
   if (!Number.isNaN(date)) clockOffset = date - Date.now()
 
   const data = parseJson(text)
-  if (response.ok) return data as T
+  if (response.ok) return { response, data }
   // Without a token this is the login form, where 401 means a wrong password.
   if (response.status === 401 && token) endSession(token)
   throw new ApiError(response.status, data as ErrorBody | null)
+}
+
+export async function request<T>(method: Method, path: string, options: Options = {}): Promise<T> {
+  return (await send(method, path, options, false)).data as T
+}
+
+/**
+ * Yield each event of a stream as it arrives. The browser's own EventSource can't send our token.
+ * Leaving the loop, or aborting the signal, closes the connection.
+ */
+export async function* stream<T>(method: Method, path: string, options: Options = {}): AsyncGenerator<T> {
+  const { response } = await send(method, path, options, true)
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let unread = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      const lines = (unread + value).split('\n')
+      unread = lines.pop()! // the last line may not be complete yet
+      for (const line of lines) {
+        if (line.startsWith('data:')) yield JSON.parse(line.slice(5)) as T
+      }
+    }
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    throw new ApiError(0, null)
+  } finally {
+    void reader.cancel().catch(() => {})
+  }
 }
 
 function parseJson(text: string): unknown {

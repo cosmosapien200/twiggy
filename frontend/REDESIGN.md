@@ -1,6 +1,6 @@
 # The web app's design
 
-What the web app looks like and why, what must not change, and what Genie adds next. The decisions behind it are 18 to 20 in [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md).
+What the web app looks like and why, and what must not change. The decisions behind it are 18 to 20 in [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md).
 
 ## Layout
 
@@ -30,14 +30,16 @@ Each restaurant has its own cart. The cart page lists the restaurants in a side 
 - Totals, fees and discounts are shown as the API sends them.
 - Everything works with a keyboard, has visible focus and readable contrast, and respects reduced motion.
 
-## Next: Genie
+## Genie
 
-Genie is the AI assistant: a golden genie, opened from a small round button in the corner. The scripted demo of the idea is [demos/](demos/), version 3.
+Genie is the AI assistant: a golden genie, opened from a round button in the corner. The scripted demo of the idea is in [demos/](demos/), version 3.
 
-- A full-height panel on the right, where the cart is now, with two tabs: **Chat** and **Order**. The app stays usable beside it. On a phone it covers the screen.
-- Restaurants appear as cards in the chat. Opening one shows its menu on the left.
-- Genie knows what the user does in the app, and either suggests something or stays silent.
-- A voice button allows ordering without touching the screen.
-- Genie may place orders only as decision 20 allows.
+- **Wide screens:** a panel on the right with two tabs, **Chat** and **Your carts**. The page stays usable beside it, and a menu's own cart column makes way for it.
+- **Phones:** the panel covers the screen. Opening a menu or order from the chat closes it.
+- **Artwork:** `genie-happy` welcomes, `genie-suggests` invites, and `genie-tied` appears when only the user can act. Two are animated: `genie-blinks` is the round button, and `genie-thinks` shows while Genie works. `MovingGenie` shows a still picture to people who ask for less motion. The puppy is Twiggy, who delivers. Never use the puppy as Genie.
+- **While Genie works:** each step appears in plain words, such as "Found 10 dishes", with the thinking genie below until the answer starts.
+- **Cards:** dishes, bills, rules and orders come from the API's events, never from Genie's text. Only the newest bill for a restaurant has a "Place order" button.
+- **Home:** an "Ask Genie" box, with examples that suit the time of day.
+- **Page layouts:** use the `roomy:` variant instead of `lg:` inside a page. It measures the page itself, so it also counts the panel.
 
-**Before starting:** the MCP server must be built and tested. Genie then runs on a local model, see decision 21.
+Still to come: voice, and what Genie remembers.

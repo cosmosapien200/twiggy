@@ -5,7 +5,7 @@ Everything you need to build Twiggy's web app against the existing backend. Twig
 **Read these too:**
 - [README.md](README.md): how to run the web app, and where things are.
 - [REQUIREMENTS.md](REQUIREMENTS.md): required behaviour for unsafe food. Don't skip it.
-- [REDESIGN.md](REDESIGN.md): the agreed look and layout, and what Genie adds next.
+- [REDESIGN.md](REDESIGN.md): the agreed look and layout, including Genie.
 - [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md): decision 9 is the frontend stack, decision 12 is unsafe food.
 
 **The live API docs are the source of truth** for fields and types: http://localhost:8000/docs, or `/openapi.json`. If this file disagrees with them, trust them and fix this file.
@@ -14,7 +14,7 @@ Everything you need to build Twiggy's web app against the existing backend. Twig
 
 Build now: sign-up, login, guest access, profile, search, menu, cart, order preview, order tracking and order history.
 
-The Genie chat agent works through the API, and its panel is next: see [Genie](#genie). If something needs a backend change, say so instead of working around it.
+The Genie chat agent has its own events: see [Genie](#genie). If something needs a backend change, say so instead of working around it.
 
 ## Stack
 
@@ -287,8 +287,8 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 
 - **Don't count down from `eta_minutes`.** It is the estimate from checkout, and never changes. The simulator always delivers in 3 minutes. Show the status, and a note that deliveries are sped up for the demo.
 - Show "Cancel" only when `can_cancel` is true. It can still fail with a 409 if the order has just left, so refetch then.
-- **Or don't poll:** `GET /api/orders/{id}/events` streams the order now and at each change of status, and ends when it is delivered or cancelled. Read it like Genie's replies.
-- **Poll carefully.** Until the screen uses that stream, refetch every 5 seconds only on the tracking screen, while the order isn't `DELIVERED` or `CANCELLED` and the tab is visible. The hosted database has limited free hours, and constant polling could use them up and take the demo down. Don't poll anything else.
+- **Follow an order:** `GET /api/orders/{id}/events` streams the order now and at each change of status, and ends when it is delivered or cancelled. Read it like Genie's replies.
+- **Don't poll.** The app uses that stream through `useOrder`. The hosted database has limited free hours, and constant polling could use them up and take the demo down.
 
 ## Genie
 

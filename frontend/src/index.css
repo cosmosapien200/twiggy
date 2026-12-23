@@ -6,6 +6,13 @@
 /* There is only a light theme, so shadcn's dark styles must not follow the system setting. */
 @custom-variant dark (&:is(.dark *));
 
+/* For pages: there is room for a wide layout, also counting Genie's panel, which lg can't know. */
+@custom-variant roomy {
+  @container page (width >= 56rem) {
+    @slot;
+  }
+}
+
 /*
   Mango, amber and warm wood, taken from the mascot. The logo and artwork are partly red, but in the
   interface red is only ever used for unsafe food and errors, so it always means "stop and read this".

@@ -112,7 +112,7 @@ export function DietField({ draft, onChange, errors }: FieldsProps) {
   const name = useId()
   return (
     <Group legend="What do you eat?" error={errors.diet}>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 roomy:grid-cols-4">
         {(Object.keys(DIETS) as Diet[]).map((diet) => (
           <label
             key={diet}

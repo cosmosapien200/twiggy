@@ -92,7 +92,7 @@ class GuardedTools(WrapperToolset[Turn]):
             try:
                 args = await _check_call(turn, name, tool_args)
                 result = await super().call_tool(name, args, ctx, tool)
-                result = await _check_result(turn, name, tool_args, result)
+                result = _tidy_amounts(await _check_result(turn, name, tool_args, result))
             except BaseException:
                 turn.send(ToolItem(id=step.id, label=failed_label(name), state="failed"))
                 raise
@@ -247,6 +247,15 @@ async def _show_bill(session: AsyncSession, turn: Turn, result: dict[str, Any]) 
     else:
         ask = "ask if you should place the order"
     return result | {"next": f"The bill is on the user's screen. Say the total, and {ask}"}
+
+
+def _tidy_amounts(value: Any) -> Any:
+    """Turn 115.0 into 115, or the model writes "₹115.0" to the user."""
+    if isinstance(value, dict):
+        return {key: _tidy_amounts(inner) for key, inner in value.items()}
+    if isinstance(value, list):
+        return [_tidy_amounts(inner) for inner in value]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
 def _order_item(order: dict[str, Any]) -> OrderItem:

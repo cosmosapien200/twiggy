@@ -23,3 +23,10 @@ export type Preview = Schemas['PreviewOutput']
 export type Bill = Schemas['BillOutput']
 export type OrderLine = Schemas['OrderLine']
 export type Order = Schemas['OrderOutput']
+
+export type Chat = Schemas['ChatOutput']
+export type ChatMessage = Schemas['ChatMessageOutput']
+export type ChatItem = ChatMessage['items'][number]
+export type ItemOf<T extends ChatItem['type']> = Extract<ChatItem, { type: T }>
+export type StreamEvent = ChatItem | Schemas['ThinkingEvent'] | Schemas['CartEvent'] | Schemas['DoneEvent']
+export type MessageInput = Schemas['MessageInput']
