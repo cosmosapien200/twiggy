@@ -57,7 +57,7 @@ A model can forget an instruction, or be tricked by text in a menu. So these don
 | Ask again above ₹2,000 | The first attempt is always refused and recorded. A client that can show a popup asks the user directly |
 | Nothing above the budget | An agent's order over the user's budget is refused until the budget itself is changed |
 | Closed restaurants | Preview and order are refused |
-| Injected instructions | Descriptions never reach an agent, so there is nothing to obey. The address always comes from the profile |
+| Injected instructions | Agents only get a restaurant's description if a scanner passed that exact text. If one slips through, the rules above still hold, and the address always comes from the profile |
 
 In the web app, a person can still choose an unsafe dish after reading a warning, because people order for friends. Agents can't.
 
@@ -95,7 +95,7 @@ erDiagram
 |---|---|---|
 | MCP server inside the backend | One set of rules, and one thing to deploy | Both restart together |
 | No MCP sessions | Restarts don't disconnect anyone | Everything between two calls lives in the database |
-| Descriptions hidden from agents | Injected text can't steer them | They can't use a helpful description either |
+| Agents only see scanned descriptions | They can use the clean ones, and the 8 injected ones stay out | A cleverly worded attack could pass the scanner. New text stays hidden until it is scanned |
 | Status worked out from the clock | No background job, so a free database can sleep | A stage can't be delayed halfway |
 | Our own bearer tokens, not OAuth | One simple login for every client | Clients that only support OAuth need a bridge |
 | Only `is_open` closes a restaurant | Tests don't depend on the time of day | One can be open outside the hours it shows |

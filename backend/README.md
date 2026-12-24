@@ -46,6 +46,7 @@ The contest's dataset is in [`data/twiggy_genie_v1/`](../data/twiggy_genie_v1/RE
 - **Ids are kept as they are** (`R001`, `D0001`), because the contest's tests use them. They are our primary keys.
 - **Nothing is dropped.** The import stops on any field or value it doesn't recognise.
 - **To load it again**, run `uv run python -m seed.load --replace`. This also **deletes all carts and orders**.
+- **If restaurant descriptions change**, run `uv run seed/scan_descriptions.py`. Agents only see the ones it finds clean. It downloads about 1 GB the first time.
 - **Delivery fees and offers** aren't in the dataset. Ours are at the top of `seed/load.py`. Delivery is free.
 - **For a new Neon database**, see [Local or live](#local-or-live).
 

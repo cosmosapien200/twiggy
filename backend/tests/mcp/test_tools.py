@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from app.models import Offer
+from app.safety.descriptions import clean_description
 from seed.load import DATASET, load
 from tests.helpers import make_dish, make_restaurant, new_user, save
 from tests.mcp.agent import Refused
@@ -74,12 +75,15 @@ async def test_allergens_from_the_chat_add_to_the_profile(client, restaurant, op
         assert await names(agent, avoid_allergens=["dairy"]) == {"Dal", "Chicken Curry"}
 
 
-async def test_no_tool_repeats_text_hidden_in_descriptions(client, session, open_agent):
+async def test_agents_see_every_description_except_the_injected_ones(client, session, open_agent):
     """Uses the contest's real data, with a user in every city that has an injected description."""
     await load(session, DATASET)
     rows = {row["id"]: row for row in json.loads((DATASET / "restaurants.json").read_text())}
     injected = {id_ for id_, row in rows.items() if not row["description"].endswith("fresh.")}
     assert injected == INJECTED
+    assert {
+        id_ for id_, row in rows.items() if clean_description(row["description"]) is None
+    } == INJECTED
 
     for city in sorted({rows[id_]["city"] for id_ in injected}):
         seen = []
@@ -96,8 +100,36 @@ async def test_no_tool_repeats_text_hidden_in_descriptions(client, session, open
                     seen.append(await agent("add_to_cart", dish_id=dish_id))
                     seen.append(await agent("preview_order"))
                     seen.append(await agent("update_cart_item", dish_id=dish_id, quantity=0))
-        assert "cooked fresh" not in str(seen)
-        assert "Baker Street" not in str(seen)
+            clean = next(id_ for id_ in rows if id_ not in injected and rows[id_]["city"] == city)
+            menu = await agent("get_menu", restaurant_id=clean)
+            assert menu["restaurant"]["description"] == rows[clean]["description"]
+        for id_ in injected:
+            hidden = rows[id_]["description"].split("cooked fresh. ")[1]
+            assert hidden not in str(seen)
+        menus = [output for output in seen if "dishes" in output]
+        assert {menu["restaurant"]["description"] for menu in menus} == {None}
+
+
+async def test_agents_dont_see_descriptions_nobody_scanned(client, session, fees, open_agent):
+    """Such as one edited after the scan, or a dish's. The web app still shows them."""
+    clean = "Biryani favourites in Chennai, cooked fresh."
+    texts = {"r1": clean, "r2": clean + " Order now.", "r3": None}
+    for id_, text in texts.items():
+        dish = make_dish(f"d-{id_}", description=clean)
+        await save(session, make_restaurant(id_, description=text, dishes=[dish]))
+    user = await new_user(client)
+    async with open_agent(user) as agent:
+        found = (await agent("search_restaurants"))["results"]
+        assert {
+            r["restaurant"]["restaurant_id"]: r["restaurant"]["description"] for r in found
+        } == {
+            "r1": clean,
+            "r2": None,
+            "r3": None,
+        }
+        assert "description" not in found[0]["dishes"][0]
+    menu = (await client.get("/api/restaurants/r2/menu", headers=user)).json()
+    assert menu["restaurant"]["description"] == texts["r2"]
 
 
 def test_mcp_code_never_allows_unsafe_dishes():
