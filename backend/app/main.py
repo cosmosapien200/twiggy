@@ -21,6 +21,7 @@ from app.core.errors import (
     NotAgreedError,
     NotAuthenticatedError,
     NotFoundError,
+    TooManyRequestsError,
     UnavailableError,
     UnsafeDishError,
 )
@@ -37,6 +38,7 @@ STATUS_CODES: dict[type[AppError], int] = {
     UnsafeDishError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ConflictError: status.HTTP_409_CONFLICT,
     NotAgreedError: status.HTTP_409_CONFLICT,
+    TooManyRequestsError: status.HTTP_429_TOO_MANY_REQUESTS,
     UnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 

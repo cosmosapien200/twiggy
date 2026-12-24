@@ -3,23 +3,28 @@ import type { ReactNode } from 'react'
 
 /*
   A picture for every kind of dish. Images in src/assets/dishes are used first, matched by file name:
-  "masala-dosa.webp" for every Masala Dosa, or "dosa.webp" for any other dosa. Dishes with no image
-  get a drawing, so images can be added a few at a time.
+  "masala-dosa.webp" for every Masala Dosa, or "dosa.webp" for any other dosa. More photos of the same
+  dish are "masala-dosa-2.webp" and so on. Dishes with no image get a drawing.
 */
 const slug = (name: string) => name.toLowerCase().replace(/\(.*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-const PHOTOS = Object.entries(
+const byDish = new Map<string, string[]>()
+for (const [path, url] of Object.entries(
   import.meta.glob<string>('@/assets/dishes/*.{webp,avif,jpg,jpeg,png}', { eager: true, import: 'default', query: '?url' }),
-)
-  .map(([path, url]) => [slug(path.split('/').at(-1)!.replace(/\.\w+$/, '')), url] as const)
-  .sort(([a], [b]) => b.length - a.length) // the most exact name wins
+).sort(([a], [b]) => a.length - b.length || a.localeCompare(b))) { // the one without a number comes first
+  const word = slug(path.split('/').at(-1)!.replace(/(-\d+)?\.\w+$/, ''))
+  byDish.set(word, [...(byDish.get(word) ?? []), url])
+}
+const PHOTOS = [...byDish].sort(([a], [b]) => b.length - a.length) // the most exact name wins
 // Kinds of dish that would otherwise borrow a photo with egg or meat in it, even for a vegetarian.
 const KINDS: Record<string, string> = {
   biryani: 'veg-dum-biryani', 'fried-rice': 'schezwan-fried-rice', paneer: 'paneer-butter-masala',
 }
-const photoOf = (name: string) => {
+/** The same dish always has the same photo. Ids on one menu are in a row, so its dishes rarely share one. */
+export const photoOf = (name: string, id = '') => {
   const wanted = KINDS[slug(name)] ?? slug(name)
   // The second case lets the "Dosa" picture use "masala-dosa.webp", the plainest name that fits.
-  return (PHOTOS.find(([word]) => wanted.includes(word)) ?? PHOTOS.findLast(([word]) => word.includes(wanted)))?.[1]
+  const photos = (PHOTOS.find(([word]) => wanted.includes(word)) ?? PHOTOS.findLast(([word]) => word.includes(wanted)))?.[1]
+  return photos?.[Number(id.replace(/\D/g, '')) % photos.length]
 }
 
 type Kind =
@@ -269,9 +274,9 @@ function Food({ look: { kind, main, bits = WHITE, extra = HERB, count = 4, hole 
   }
 }
 
-/** Decorative: the dish's name is always beside it. */
-export function DishArt({ name, className }: { name: string; className?: string }) {
-  const photo = photoOf(name)
+/** Decorative: the dish's name is always beside it. Without an id, it is the first photo of that kind of dish. */
+export function DishArt({ name, id, className }: { name: string; id?: string; className?: string }) {
+  const photo = photoOf(name, id)
   if (photo) return <img src={photo} alt="" loading="lazy" className={cn('block w-full object-cover', className)} />
   const look = lookOf(name)
   return (

@@ -70,7 +70,7 @@ function CartTab({ cart, open }: { cart: Cart; open: boolean }) {
           open ? 'border-ember bg-turmeric-soft' : 'border-border bg-card hover:border-ember/50',
         )}
       >
-        <DishArt name={items[0].name} className="size-16 shrink-0 rounded-lg" />
+        <DishArt name={items[0].name} id={items[0].dish_id} className="size-16 shrink-0 rounded-lg" />
         <span className="min-w-0">
           <span className="block truncate text-lg leading-tight font-bold">{restaurant.name}</span>
           <span className="block tabular-nums">{plural(countItems([cart]), 'item')} · {rupees(item_total)}</span>

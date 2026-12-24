@@ -39,6 +39,7 @@ class Turn:
 
     items: list[Item] = field(default_factory=list)
     tool_calls: int = 0
+    waited_seconds: float = 0  # for the model's rate limit
     results: dict[str, Any] = field(default_factory=dict)  # of finished tools, by call id
     # Genie found dishes, but the user hasn't been shown any of them yet.
     has_unshown_dishes: bool = False

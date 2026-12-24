@@ -30,6 +30,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [tab, setTab] = useState<GenieTab>('chat')
   const [replying, setReplying] = useState(false)
   const [thinking, setThinking] = useState(false)
+  const [busy, setBusy] = useState(false)
   const wide = useWide()
   const { pathname } = useLocation()
   const latest = useRef({ pathname, wide })
@@ -40,6 +41,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const handle = useCallback((messageId: string, event: StreamEvent) => {
     updateItems(messageId, (items) => addEvent(items, event))
     setThinking(event.type !== 'text') // also during a step, or Genie would flicker in and out
+    setBusy(event.type === 'thinking' && event.busy)
     if (event.type === 'cart') void refreshCarts().catch(() => {})
     if (event.type === 'order') {
       void queryClient.invalidateQueries({ queryKey: ordersQuery.queryKey })
@@ -95,6 +97,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       reply.current = null
       setReplying(false)
       setThinking(false)
+      setBusy(false)
     }
   }, [handle])
 
@@ -142,8 +145,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   }), [send])
 
   const genie = useMemo<Genie>(
-    () => ({ open, tab, replying, thinking, ...actions }),
-    [open, tab, replying, thinking, actions],
+    () => ({ open, tab, replying, thinking, busy, ...actions }),
+    [open, tab, replying, thinking, busy, actions],
   )
   return <GenieContext value={genie}>{children}</GenieContext>
 }

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cart.service import get_carts
 from app.catalog.service import find_restaurant, get_dishes
 from app.core import clock, db
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, TooManyRequestsError
 from app.genie import llm
 from app.genie.agent import agent, connect_tools, dish_ids_in
 from app.genie.guard import ChatRules, find_unsafe
@@ -61,8 +61,14 @@ REPLY_SECONDS = 150
 # Longer than any reply, so that it only runs out if the app crashed.
 REPLY_LEASE = timedelta(seconds=REPLY_SECONDS + 60)
 HISTORY_MESSAGES = 20  # how far back the model can see
+# The model's rate limit is shared by everyone, so one user can't use it all up.
+MAX_MESSAGES_PER_MINUTE = 8
 
 NO_ANSWER = "Genie couldn't answer just now. Your carts and orders are safe. Please try again."
+BUSY = (
+    "Lots of people are ordering right now, so Genie couldn't answer. Your carts and orders are "
+    "safe. Please try again in a minute."
+)
 TOO_SLOW = "That took too long, so Genie stopped. Please try again."
 
 _running: set[asyncio.Task[None]] = set()  # asyncio itself doesn't keep tasks alive
@@ -147,6 +153,7 @@ async def start_reply(
     """
     model = llm.build_model()
     chat = await _find_chat(session, user_id, chat_id)
+    await _check_pace(session, user_id)
     claimed = await session.scalar(
         update(Chat)
         .where(
@@ -257,9 +264,9 @@ async def _reply(
     except RunCancelled as stopped:
         messages, usage = stopped.new_messages() or messages, stopped.usage
         turn.send(ErrorItem(message=TOO_SLOW) if timed_out else StoppedItem())
-    except Exception:
+    except Exception as error:
         logger.exception("Genie failed to reply")
-        turn.send(ErrorItem(message=NO_ANSWER))
+        turn.send(ErrorItem(message=BUSY if llm.is_rate_limit(error) else NO_ANSWER))
     finally:
         timer.cancel()
         try:
@@ -334,6 +341,21 @@ async def _find_chat(session: AsyncSession, user_id: UUID, chat_id: UUID) -> Cha
     if chat is None:
         raise NotFoundError("Chat not found")
     return chat
+
+
+async def _check_pace(session: AsyncSession, user_id: UUID) -> None:
+    sent = await session.scalar(
+        select(func.count())
+        .select_from(ChatMessage)
+        .join(Chat, Chat.id == ChatMessage.chat_id)
+        .where(
+            Chat.user_id == user_id,
+            ChatMessage.created_at > clock.now() - timedelta(minutes=1),
+            ChatMessage.input_type != InputType.BUTTON,  # never reaches the model
+        )
+    )
+    if sent >= MAX_MESSAGES_PER_MINUTE:
+        raise TooManyRequestsError("You're sending messages too quickly. Try again in a minute")
 
 
 async def _add_message(session: AsyncSession, chat_id: UUID, **values: Any) -> ChatMessage:

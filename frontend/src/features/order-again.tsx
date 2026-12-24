@@ -60,7 +60,7 @@ export function OrderAgainButton({ order, className }: { order: Order; className
 export function LastOrder({ order }: { order: Order }) {
   return (
     <section aria-labelledby="last-order" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl bg-turmeric-soft p-4 sm:flex-nowrap">
-      <DishArt name={order.items[0].name} className="size-20 shrink-0 rounded-full border-4 border-card" />
+      <DishArt name={order.items[0].name} id={order.items[0].dish_id} className="size-20 shrink-0 rounded-full border-4 border-card" />
       <div className="min-w-0 flex-1">
         <h2 id="last-order" className="text-xl font-wide">Same as last time?</h2>
         <p className="font-semibold">{order.restaurant} <span className="font-normal text-muted-foreground">· {formatTime(order.placed_at)}</span></p>

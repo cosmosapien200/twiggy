@@ -1,7 +1,8 @@
 import { cn } from 'cn'
 import { Link } from 'react-router'
 import { useProfile, useSearch } from '@/api/queries'
-import type { Profile } from '@/api/types'
+import type { Dish, Profile, SearchResult } from '@/api/types'
+import { photoOf } from '@/components/dish-art'
 import { EmptyState, ErrorState } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,12 +10,29 @@ import { plural } from '@/lib/format'
 import { FilterBar, MOST, PAGE, type Filters } from './filters'
 import { RestaurantCard } from './restaurant-card'
 
+/**
+ * The dish on each restaurant's card. They start from a different one for each restaurant, and skip
+ * photos that are already on another card, or in the row of dishes above, which has the first photo
+ * of each kind. So the page doesn't look the same all the way down.
+ */
+export function pickCovers(results: SearchResult[]): Dish[] {
+  const used = new Set<string | undefined>()
+  return results.map(({ restaurant, dishes }) => {
+    const start = Number(restaurant.id.replace(/\D/g, '')) % dishes.length
+    const inOrder = [...dishes.slice(start), ...dishes.slice(0, start)]
+    const cover = inOrder.find(({ name, id }) => photoOf(name, id) !== photoOf(name) && !used.has(photoOf(name, id))) ?? inOrder[0]
+    used.add(photoOf(cover.name, cover.id))
+    return cover
+  })
+}
+
 /** Restaurants near the user, with filters. The home page and the results page both use it. */
 export function RestaurantList({ filters, title, page = false }: { filters: Filters; title: string; page?: boolean }) {
   const { data: profile } = useProfile()
   const { data, error, isPending, isPlaceholderData, refetch } = useSearch(filters.query)
   const limit = Number(filters.get('limit')) || PAGE
   const dishType = filters.get('dish')
+  const covers = pickCovers(data?.results ?? [])
   const Heading = page ? 'h1' : 'h2'
   return (
     <section aria-labelledby="restaurants">
@@ -45,8 +63,8 @@ export function RestaurantList({ filters, title, page = false }: { filters: Filt
         ) : (
           <>
             <ul className="grid gap-4 sm:grid-cols-2 sm:gap-6 roomy:grid-cols-3">
-              {data.results.map((result) => (
-                <RestaurantCard key={result.restaurant.id} result={result} dishType={dishType} showDish={page} />
+              {data.results.map((result, index) => (
+                <RestaurantCard key={result.restaurant.id} result={result} cover={page ? result.dishes[0] : covers[index]} dishType={dishType} showDish={page} />
               ))}
             </ul>
             {data.matching_restaurants > data.results.length &&

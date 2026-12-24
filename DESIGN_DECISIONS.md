@@ -281,7 +281,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** It is a large library that changes often, so its version is limited to 2.x. A reply lives in one server's memory, so a restart ends it, although everything it did is kept.
 
 ### 28. Models for Genie
-**Date:** 2026-12-23. Replaces the choice of models in decisions 21 and 24.
+**Date:** 2026-12-23. Replaces the choice of models in decisions 21 and 24. Decision 38 replaces the fallback model.
 
 **Decision:** Develop with Gemma 4 26B on the project owner's computer. The live site will use Sarvam 105B, with Gemma 4 31B on Google AI Studio as the fallback. Each is only an address, a name and a key in the settings.
 
@@ -384,6 +384,18 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Why:** Every image then matches a commit that passed its tests, and one push updates the website and the image together.
 
 **Trade-offs:** A new image takes a few minutes longer than building it by hand. GitHub holds a Docker Hub token that can write to the owner's repositories.
+
+### 38. Gemini 3.5 Flash-Lite is the fallback, and a rate limit is waited out
+**Date:** 2026-12-24. Replaces the fallback in decision 28.
+
+**Decision:**
+- **Fallback:** Gemini 3.5 Flash-Lite on Google AI Studio's free tier, with minimal thinking. It answers when Sarvam fails.
+- **Waiting:** when Sarvam says there are too many requests, Genie tries again after 1, 2, 4 and 8 seconds or so, for up to 20 seconds in one reply. The chat says why it is slow. Only then does the fallback answer.
+- **One user can send 8 messages a minute,** counted over all their chats.
+
+**Why:** On 24 December, Gemini passed all 49 test conversations that ran properly, including the contest's 40, with no violations. A request typically took 1.6 seconds. Gemma 4 31B took 11 to 35 seconds, and was often refused as overloaded. Waiting comes first because Sarvam's limit frees up within seconds, while Google's free tier allows only about 4 replies a minute.
+
+**Trade-offs:** Google's limits are 15 requests a minute and 500 a day for the whole site, about 150 replies. The daily limit stopped the test before 28 of the 80 cases ran, and it stopped 3 more partway. A guest can get around the limit for each user by starting again as a new guest.
 
 ## Suggested alternatives
 

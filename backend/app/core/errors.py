@@ -31,6 +31,10 @@ class UnavailableError(AppError):
     """Something this needs isn't set up or isn't answering."""
 
 
+class TooManyRequestsError(AppError):
+    """One user is asking for too much at once."""
+
+
 class UnsafeDishError(AppError):
     """The dish breaks the user's diet or may contain one of their allergens.
 

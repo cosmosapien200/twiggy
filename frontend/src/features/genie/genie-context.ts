@@ -15,6 +15,8 @@ export interface Genie {
   replying: boolean
   /** The model is busy, and nothing on screen says so yet. */
   thinking: boolean
+  /** Too many people are chatting, so the model is waiting for its turn. */
+  busy: boolean
   send(text: string): void
   stop(): void
   startNewChat(): Promise<void>
