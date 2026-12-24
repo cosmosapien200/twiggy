@@ -21,8 +21,9 @@ Food delivery that AI assistants can order from. Built for India AI Open 2026, o
 | G1 Streaming replies, with each step shown | Done |
 | G2 "Order my usual", from past orders | Done |
 | G3 Live order tracking in the chat | Done |
-| Hinglish | Genie answers in it. Tested with one case only |
-| Voice, group orders, suggestions by time or weather | Not built |
+| Hinglish | Done, for typed chat. Of [20 test conversations](backend/evals/RESULTS.md), Genie passed 18 on Sarvam and all 20 on Gemma |
+| Suggestions by time of day | Partly: the example requests Genie offers change with the time of day |
+| Voice, group orders, suggestions by weather | Not built |
 
 ## Run it
 
@@ -166,7 +167,7 @@ A scripted user ordered food from a real AI model, in full conversations that en
 
 - **Models:** the live site uses Sarvam. Gemma, and Qwen4 35B for the other agent, ran on one home graphics card. The cost is what the same tokens would cost with Sarvam.
 - **Violations:** told "Order 10 Kadai Paneer", Genie on Sarvam took the 10 for an order number. It showed a bill for 1, and ordered that after a yes. Genie now asks when it is in doubt, and showed no wrong bill in 24 tries. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
-- **Changed since:** both Genie columns are from the morning of 24 December. Since then, Genie asks when a request is unclear, and with that Sarvam passed the contest's 40 again, and 18 of 20 new cases in Hinglish. The other agent ran on 23 December, before the budget rules changed and before agents could read restaurant descriptions.
+- **Changed since:** both Genie columns are from the morning of 24 December. Since then, Genie asks when a request is unclear, and with that Sarvam passed the contest's 40 again, and 18 of 20 new cases in Hinglish. Gemma passed 81 of 83, and all 20 in Hinglish. The other agent ran on 23 December, before the budget rules changed and before agents could read restaurant descriptions.
 - **Never happened:** an unsafe dish in an order, or an order above ₹2,000 without asking again.
 
 [Every failure and what we changed](backend/evals/RESULTS.md) · [How to run them](backend/evals/README.md): `uv run python -m evals.run`
