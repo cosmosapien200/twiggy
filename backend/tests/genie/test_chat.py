@@ -6,14 +6,22 @@ from uuid import UUID
 
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError, ModelRateLimitError
-from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from sqlalchemy import select
 
 from app.core.config import settings
 from app.genie import llm, service
-from app.genie.models import ChatMessage
+from app.genie.history import dump_messages
+from app.genie.models import ChatMessage, InputType
 from app.main import api
 from tests.genie.conftest import BILL, add, place_last_bill
 from tests.helpers import make_dish, make_restaurant, new_user, save
@@ -487,3 +495,75 @@ async def test_one_user_cannot_use_up_the_rate_limit(chat, open_chat, fake_clock
     await friend.say("hi", "Hello")
     fake_clock.advance(minutes=1, seconds=1)
     await chat.say("hi", "Hello")
+
+
+@pytest.mark.parametrize("quantity", [{}, {"quantity": None}])
+async def test_genie_never_guesses_how_many(chat, quantity):
+    step = [("add_to_cart", {"dish_id": "d1", **quantity})]
+    await chat.say("order 16 d1", step, "Do you want 16 portions?")
+    assert "you didn't say how many" in await chat.refusal()
+    assert (await chat.client.get("/api/carts", headers=chat.user)).json() == []
+
+    _, info = chat.model.requests[-1]
+    [tool] = [tool for tool in info.function_tools if tool.name == "add_to_cart"]
+    assert tool.parameters_json_schema["required"] == ["dish_id", "quantity"]
+
+
+async def add_messages(session, chat, first: int, last: int) -> None:
+    """Messages that were sent earlier. The text of each one is its position."""
+    for position in range(first, last + 1):
+        talk = [ModelRequest([UserPromptPart(f"{position}")]), ModelResponse([TextPart("Sure")])]
+        message = ChatMessage(
+            chat_id=UUID(chat.id),
+            position=position,
+            text=f"{position}",
+            input_type=InputType.BUTTON,  # so that they don't count as sent in the last minute
+            model_messages=dump_messages(talk),
+        )
+        session.add(message)
+    await session.commit()
+
+
+async def seen_history(chat) -> list[int]:
+    """The positions of the earlier messages that the model gets with a new one."""
+    await chat.say("new", "Sure")
+    messages, _ = chat.model.requests[-1]
+    prompts = [p.content for m in messages for p in m.parts if isinstance(p, UserPromptPart)]
+    assert prompts[-1].endswith("new")
+    return [int(prompt) for prompt in prompts[:-1]]
+
+
+@pytest.mark.parametrize(
+    ("saved", "first_seen"),
+    [
+        (0, 1),
+        (1, 1),
+        (20, 1),
+        (29, 1),
+        (30, 1),  # as long as it gets
+        (31, 12),  # cut to the newest 20
+        (32, 12),
+        (40, 12),
+        (41, 12),
+        (42, 23),  # cut again
+        (43, 23),
+    ],
+)
+async def test_old_messages_are_dropped_in_batches(chat, session, saved, first_seen):
+    await add_messages(session, chat, 1, saved)
+    assert await seen_history(chat) == list(range(first_seen, saved + 1))
+    assert len((await chat.saved())["messages"]) == saved + 1  # nothing is deleted
+
+
+async def test_the_history_only_grows_at_the_end_between_cuts(chat, session, fake_clock):
+    """Compares what the model gets, message by message, because that is what it caches."""
+    await add_messages(session, chat, 1, 28)
+    sent = []
+    for _ in range(16):  # with 28 to 43 earlier messages
+        await chat.say("more", "Sure")
+        messages, _ = chat.model.requests[-1]
+        sent.append([part.content for message in messages for part in message.parts])
+        fake_clock.advance(minutes=1)
+    grew = [new[: len(old)] == old for old, new in zip(sent, sent[1:], strict=False)]
+    cuts = [28 + index for index, same in enumerate(grew, 1) if not same]
+    assert cuts == [31, 42]

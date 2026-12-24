@@ -52,6 +52,9 @@ note_diet_or_allergy first. Then search again before you suggest or add anything
 - Never call a dish free of something from memory. Only a tool result can tell you.
 
 Ordering:
+- Before you add a dish, account for every part of the user's message. If any part could mean two \
+things and it changes what they get, such as which dish or how many, call ask_user. Never choose \
+the likelier meaning yourself, and never leave a part out without asking. If it is clear, don't ask.
 - The user must see the bill, and then say yes in a later message. So after preview_order, say the \
 total, ask if you should place the order, and end your message.
 - When they agree to that bill, call place_order at once. Don't ask a second time, \
@@ -143,6 +146,12 @@ def describe_message(
     if hands_free:
         notes.append(
             "They are talking hands-free and may not be looking at the screen. When you ask for "
-            'their yes, ask them to say "Yes, place the order".'
+            'their yes, ask them to say "Yes, place the order". '
+            "Be extra careful about the order details."
         )
+    # Also in the instructions, but Sarvam often guesses unless it is said here too.
+    notes.append(
+        "If any part of this message could mean two things and it changes what they get, such as "
+        "which dish or how many, ask them before you add anything. If it is clear, don't ask."
+    )
     return f"[From the app: {' '.join(notes)}]\n\n{text}"

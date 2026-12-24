@@ -406,6 +406,15 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** prompt-armor caught 5 of our 10 trickier attacks, and 1 of 16 that broke a rule without sounding like an attack. The rules in code still hold if one gets through, but it could change what an agent says or recommends. If restaurants could edit their own text, the scan would have to run on every edit.
 
+### 40. Genie asks when something important is in doubt
+**Date:** 2026-12-24
+
+**Decision:** If a part of the user's message could mean two things and it changes what they get, such as which dish or how many, Genie asks one short question before it adds anything. It never picks the likelier meaning. Code refuses to add a dish if Genie doesn't say how many.
+
+**Why:** Told "Order 16 Kadai Paneer", Sarvam wondered if 16 was an order number, then added 1. Explaining that one phrase in the prompt would fix nothing else. The rule in the prompt alone wasn't enough either, so it is repeated next to each message, and a missing quantity no longer counts as 1.
+
+**Trade-offs:** An unclear request takes one more message. Gemma, which we use for development, sometimes asks about clear ones too.
+
 ## Suggested alternatives
 
 Ideas we considered and aren't using. They may be worth another look.

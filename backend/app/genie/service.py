@@ -60,7 +60,10 @@ MAX_MODEL_REQUESTS = 20  # a last resort: MAX_TOOL_CALLS ends most loops with a 
 REPLY_SECONDS = 150
 # Longer than any reply, so that it only runs out if the app crashed.
 REPLY_LEASE = timedelta(seconds=REPLY_SECONDS + 60)
-HISTORY_MESSAGES = 20  # how far back the model can see
+# How far back the model can see: it grows to the most, then is cut back to the fewest. 30 messages
+# of a heavy chat are about 90,000 tokens, and Sarvam 105B can take 128,000 with the new reply.
+MOST_HISTORY = 30
+FEWEST_HISTORY = 20
 # The model's rate limit is shared by everyone, so one user can't use it all up.
 MAX_MESSAGES_PER_MINUTE = 8
 
@@ -166,13 +169,7 @@ async def start_reply(
     if claimed is None:
         raise ConflictError("Genie is still replying. Wait for it, or stop it first")
 
-    recent = await session.scalars(
-        select(ChatMessage)
-        .where(ChatMessage.chat_id == chat_id)
-        .order_by(ChatMessage.position.desc())
-        .limit(HISTORY_MESSAGES)
-    )
-    earlier = recent.all()[::-1]
+    earlier = await _load_history(session, chat_id)
     message = await _add_message(session, chat_id, text=data.text, input_type=data.input_type)
     profile = await get_profile(session, user_id)
     customer = await get_customer(session, user_id)
@@ -358,15 +355,36 @@ async def _check_pace(session: AsyncSession, user_id: UUID) -> None:
         raise TooManyRequestsError("You're sending messages too quickly. Try again in a minute")
 
 
-async def _add_message(session: AsyncSession, chat_id: UUID, **values: Any) -> ChatMessage:
-    # Two messages at once would get the same position, so the second waits here.
-    await session.execute(select(Chat.id).where(Chat.id == chat_id).with_for_update())
+async def _load_history(session: AsyncSession, chat_id: UUID) -> Sequence[ChatMessage]:
+    """The latest messages, oldest first.
+
+    Old ones are dropped in batches, not one each time. A model's prompt cache only works while the
+    start of the history stays the same, so between two cuts it only grows at the end.
+    """
+    count = await _last_position(session, chat_id)
+    batch = MOST_HISTORY - FEWEST_HISTORY + 1
+    dropped = max(0, count - FEWEST_HISTORY) // batch * batch
+    messages = await session.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.chat_id == chat_id, ChatMessage.position > dropped)
+        .order_by(ChatMessage.position)
+    )
+    return messages.all()
+
+
+async def _last_position(session: AsyncSession, chat_id: UUID) -> int:
+    """Also how many messages the chat has, because positions start at 1 and none is deleted."""
     last = await session.scalar(
         select(func.max(ChatMessage.position)).where(ChatMessage.chat_id == chat_id)
     )
-    message = ChatMessage(
-        chat_id=chat_id, position=(last or 0) + 1, created_at=clock.now(), **values
-    )
+    return last or 0
+
+
+async def _add_message(session: AsyncSession, chat_id: UUID, **values: Any) -> ChatMessage:
+    # Two messages at once would get the same position, so the second waits here.
+    await session.execute(select(Chat.id).where(Chat.id == chat_id).with_for_update())
+    position = await _last_position(session, chat_id) + 1
+    message = ChatMessage(chat_id=chat_id, position=position, created_at=clock.now(), **values)
     session.add(message)
     await session.flush()
     return message
