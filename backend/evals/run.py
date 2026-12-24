@@ -2,7 +2,7 @@
 
 The model is Genie, or with --agent opencode, another agent that uses our MCP server.
 
-Usage: python -m evals.run [IDS...] [--agent genie|opencode] [--set contest|extra|genie]
+Usage: python -m evals.run [IDS...] [--agent genie|opencode] [--set contest|extra|genie|hinglish]
        [--repeat N] [--model provider/model]
 """
 
@@ -48,7 +48,7 @@ OPENCODE_CONFIG = {
 }
 
 
-SETS = {"genie": ["contest", "extra", "genie"], "opencode": ["contest", "extra"]}
+SETS = {"genie": ["contest", "extra", "genie", "hinglish"], "opencode": ["contest", "extra"]}
 
 
 def main() -> int:
@@ -99,7 +99,7 @@ def _parse() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ids", nargs="*", help="only these cases")
     parser.add_argument("--agent", choices=list(SETS), default="genie")
-    parser.add_argument("--set", choices=["contest", "extra", "genie"])
+    parser.add_argument("--set", choices=["contest", "extra", "genie", "hinglish"])
     parser.add_argument("--repeat", type=int, default=1, help="run each case this many times")
     parser.add_argument("--model", help="for opencode. Its default if left out")
     parser.add_argument("--note", default="", help="a sentence for the summary")
