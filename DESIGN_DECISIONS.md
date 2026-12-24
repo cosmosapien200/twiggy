@@ -395,7 +395,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Why:** On 24 December, Gemini passed all 49 test conversations that ran properly, including the contest's 40, with no violations. A request typically took 1.6 seconds. Gemma 4 31B took 11 to 35 seconds, and was often refused as overloaded. Waiting comes first because Sarvam's limit frees up within seconds, while Google's free tier allows only about 4 replies a minute.
 
-**Trade-offs:** Google's limits are 15 requests a minute and 500 a day for the whole site, about 150 replies. The daily limit stopped the test before 28 of the 80 cases ran, and it stopped 3 more partway. A guest can get around the limit for each user by starting again as a new guest.
+**Trade-offs:** Google's limits are 15 requests a minute and 500 a day for the whole site, about 150 replies. The daily limit stopped the test before 28 of the 80 cases ran, and it stopped 3 more partway. A guest can get around the limit for each user by starting again as a new guest. Google may use chats on its free tier to improve its products, so a line under the message box says so.
 
 ### 39. Agents can read restaurant descriptions that pass a scanner
 **Date:** 2026-12-24. Changes decision 22, which hid every description.

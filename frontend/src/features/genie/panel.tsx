@@ -133,7 +133,9 @@ function Composer({ busy }: { busy: boolean }) {
           </Button>
         )}
       </div>
-      <p className="mt-1.5 text-center text-sm text-muted-foreground">Genie is an AI. Check the bill before you order.</p>
+      <p className="mt-1.5 text-center text-sm text-muted-foreground">
+        Genie is an AI. Check the bill before you order. Google may use some chats to improve its products.
+      </p>
     </form>
   )
 }
