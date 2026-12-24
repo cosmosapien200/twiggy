@@ -37,4 +37,4 @@ export const ALLERGENS: Record<Allergen, string> = {
   sulphite: 'Sulphites',
 }
 
-export const MAX_QUANTITY = 20
+export const MAX_QUANTITY = 1000

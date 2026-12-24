@@ -124,7 +124,7 @@ export function Stepper({
       >
         {quantity === 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
       </button>
-      <span className="w-6 text-center font-bold tabular-nums" aria-live="polite">{quantity}</span>
+      <span className="min-w-6 text-center font-bold tabular-nums" aria-live="polite">{quantity}</span>
       <button
         type="button"
         className={button}

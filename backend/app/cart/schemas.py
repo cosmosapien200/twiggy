@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.types import CatalogId
 
-MAX_QUANTITY = 20
+MAX_QUANTITY = 1000
 Quantity = Annotated[int, Field(ge=1, le=MAX_QUANTITY)]
 
 AcceptedWarning = Annotated[
