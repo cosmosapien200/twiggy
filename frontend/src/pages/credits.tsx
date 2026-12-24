@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 import credits from '@/assets/dishes/credits.json'
-import { DishArt } from '@/components/dish-art'
 import { PageTitle } from '@/components/states'
+
+const photos = import.meta.glob<string>('/src/assets/dishes/*.webp', { eager: true, import: 'default', query: '?url' })
 
 /** Most of the photos' licences require naming who took them, with a link to the original and the licence. */
 export function CreditsPage() {
@@ -15,9 +16,9 @@ export function CreditsPage() {
         photo shows the kind of dish, not a restaurant's own version of it.
       </p>
       <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {credits.map(({ dish, author, page, licence, licenceUrl }) => (
-          <li key={dish} className="flex items-center gap-4">
-            <DishArt name={dish} className="size-20 shrink-0 rounded-lg" />
+        {credits.map(({ file, dish, author, page, licence, licenceUrl }) => (
+          <li key={file} className="flex items-center gap-4">
+            <img src={photos[`/src/assets/dishes/${file}`]} alt="" loading="lazy" className="size-20 shrink-0 rounded-lg object-cover" />
             <div className="min-w-0 text-[0.95rem]">
               <h2 className="text-base font-bold">{dish}</h2>
               <p className="line-clamp-2">{author}</p>

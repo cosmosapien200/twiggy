@@ -44,7 +44,7 @@ When deployed, the host must send `/api` to the backend, and every other unknown
 
 ## Dish pictures
 
-Put images in `src/assets/dishes/`, named after the dish: `masala-dosa.webp` is used for every Masala Dosa, whatever its size. A shorter name such as `dosa.webp` covers every dosa without its own picture. Dishes with no image get a drawing, so images can be added a few at a time. Square images with the food in the centre work best, because the home page crops them to a circle.
+Put images in `src/assets/dishes/`, named after the dish: `masala-dosa.webp` is used for every Masala Dosa, whatever its size. A shorter name such as `dosa.webp` covers every dosa without its own picture. Dishes with no image get a drawing, so images can be added a few at a time. More photos of the same dish are `masala-dosa-2.webp`, `masala-dosa-3.webp` and so on. Each dish on a menu picks one by its id, and always the same one. Square images with the food in the centre work best, because the home page crops them to a circle.
 
 The photos so far come from Wikimedia Commons and Openverse, under licences that allow this use but mostly require credit. **When you add or replace a photo, update `credits.json` in the same folder.** The `/credits` page shows it, and a test checks that every photo has an entry. Only use photos you took, or ones whose licence allows it.
 

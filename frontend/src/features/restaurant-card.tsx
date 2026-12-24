@@ -1,18 +1,14 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import type { Restaurant, SearchResult } from '@/api/types'
+import type { Dish, Restaurant, SearchResult } from '@/api/types'
 import { DishArt } from '@/components/dish-art'
 import { FoodMark, UnsafeTag } from '@/components/food'
 import { readDiet } from '@/lib/diet'
 import { rupees } from '@/lib/format'
 import { Rating } from './dish-row'
 
-/** A different dish for each restaurant, so that neighbours on the home page don't all look alike. */
-const signature = ({ restaurant, dishes }: SearchResult) =>
-  dishes[Number(restaurant.id.replace(/\D/g, '')) % dishes.length]
-
 /** One restaurant in a list. With `showDish`, it also names the dish that matched the search. */
-export function RestaurantCard({ result, dishType, showDish }: { result: SearchResult; dishType?: string | null; showDish?: boolean }) {
+export function RestaurantCard({ result, cover, dishType, showDish }: { result: SearchResult; cover: Dish; dishType?: string | null; showDish?: boolean }) {
   const { restaurant, dishes, matching_dishes, from_price, from_minutes } = result
   const { pathname, search } = useLocation() // so the menu can link back to this same list
   const best = dishes[0]
@@ -21,7 +17,7 @@ export function RestaurantCard({ result, dishType, showDish }: { result: SearchR
   return (
     <li className="group relative flex min-w-0 gap-4 rounded-xl bg-card p-3 shadow-sm ring-1 ring-border transition duration-300 has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/60 hover:-translate-y-1 hover:shadow-xl hover:shadow-ember/15 sm:flex-col sm:gap-0 sm:p-0">
       <div className="relative size-28 shrink-0 overflow-hidden rounded-lg sm:aspect-[16/9] sm:size-auto sm:rounded-b-none sm:rounded-t-xl">
-        <DishArt name={(showDish ? best : signature(result)).name} className="size-full transition-transform duration-500 group-hover:scale-105" />
+        <DishArt name={cover.name} id={cover.id} className="size-full transition-transform duration-500 group-hover:scale-105" />
         <span className="absolute bottom-3 left-3 hidden rounded-full bg-card px-3 py-1 font-bold shadow-md sm:block">{from_minutes} min</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col sm:p-4">

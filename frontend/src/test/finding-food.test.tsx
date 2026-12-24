@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
+import type { SearchResult } from '@/api/types'
+import { photoOf } from '@/components/dish-art'
+import { pickCovers } from '@/features/restaurant-list'
 import { cartOf, menu, openApp, orderOf } from './app'
 
 const add = 'POST /carts/items'
@@ -88,10 +91,29 @@ test("a menu's banner leaves out dishes that don't suit the person", async () =>
 })
 
 test('every dish photo is credited', async () => {
-  const photos = Object.keys(import.meta.glob('@/assets/dishes/*.webp')).map((path) => path.split('/').at(-1)!.replace('.webp', ''))
+  const photos = Object.keys(import.meta.glob('@/assets/dishes/*.webp')).map((path) => path.split('/').at(-1)!)
   const { default: credits } = await import('@/assets/dishes/credits.json')
-  expect(credits.map(({ dish }) => dish.toLowerCase().replaceAll(' ', '-')).sort()).toEqual(photos.sort())
+  expect(credits.map(({ file }) => file).sort()).toEqual(photos.sort())
   expect(credits.every(({ author, page, licence }) => author && page && licence)).toBe(true)
+  expect(new Set(credits.map(({ page }) => page)).size).toBe(credits.length) // no photo twice
+})
+
+test('dishes of one kind have different photos, and each keeps its own', () => {
+  const ids = ['D0101', 'D0102', 'D0103']
+  expect(new Set(ids.map((id) => photoOf('Masala Dosa', id))).size).toBe(3)
+  expect(photoOf('Masala Dosa (Large)', 'D0101')).toBe(photoOf('Masala Dosa', 'D0101'))
+  expect(photoOf('Mysore Masala Dosa', 'D0101')).toContain('mysore-masala-dosa')
+  expect(photoOf('Masala Dosa')).toMatch(/masala-dosa\.webp/) // the first, without an id
+  expect(photoOf('Something New', 'D0101')).toBeUndefined()
+})
+
+test('restaurants in a list have different photos while there are enough', () => {
+  const [salad] = menu.dishes
+  const result = (id: string) => ({ restaurant: { ...menu.restaurant, id }, dishes: [
+    { ...salad, id: 'D0004', name: 'Masala Dosa' }, { ...salad, id: 'D0006', name: 'Gulab Jamun' },
+  ] }) as SearchResult
+  const covers = pickCovers([result('R002'), result('R004'), result('R006')]) // all would start from the dosa
+  expect(covers.map(({ name }) => name)).toEqual(['Masala Dosa', 'Gulab Jamun', 'Masala Dosa'])
 })
 
 test('a menu lists dishes that suit the person before better rated ones that do not', async () => {

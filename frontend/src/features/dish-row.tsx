@@ -16,7 +16,7 @@ export function DishRow({ dish, restaurant }: { dish: Dish; restaurant: Restaura
   const canAdd = restaurant.delivery_fee !== null // a closed restaurant only blocks checkout
   return (
     <li className={cn('flex min-w-0 gap-3.5 rounded-xl border bg-card p-3', unsafe && 'border-unsafe/40 bg-unsafe-soft')}>
-      <DishArt name={dish.name} className="size-24 shrink-0 rounded-lg" />
+      <DishArt name={dish.name} id={dish.id} className="size-24 shrink-0 rounded-lg" />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start gap-2">
           <FoodMark type={dish.food_type} className="mt-[0.2rem]" />

@@ -76,7 +76,7 @@ export function MenuPage() {
   const unsafe = dishes.filter((dish) => dish.unsafe_reason !== null && fitsDiet(dish, diet)).length
   // Never greet a vegetarian with a photo of chicken.
   const suitable = dishes.filter((dish) => dish.unsafe_reason === null)
-  const kinds = [...new Set((suitable.length ? suitable : dishes).map((dish) => dish.name.replace(/\s*\(.*/, '')))].slice(0, 3)
+  const kinds = groupDishes(suitable.length ? suitable : dishes).map(([, [dish]]) => dish).slice(0, 3)
   return (
     <div className="mx-auto max-w-[80rem] px-4 py-5 sm:px-6">
       <title>{`${restaurant.name} · Twiggy`}</title>
@@ -93,9 +93,9 @@ export function MenuPage() {
         </div>
         {/* A taste of the menu, cut on a slant. */}
         <div aria-hidden className="-order-1 -mx-6 flex h-36 gap-1.5 md:order-none md:h-64">
-          {kinds.map((name) => (
-            <div key={name} className="min-w-0 flex-1 -skew-x-8 overflow-hidden">
-              <DishArt name={name} className="h-full scale-125 skew-x-8" />
+          {kinds.map(({ id, name }) => (
+            <div key={id} className="min-w-0 flex-1 -skew-x-8 overflow-hidden">
+              <DishArt name={name} id={id} className="h-full scale-125 skew-x-8" />
             </div>
           ))}
         </div>
@@ -128,7 +128,7 @@ export function MenuPage() {
                 <nav aria-label="Dishes on this menu" className="mt-3 -mx-4 scroll-row gap-2 px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
                   {groups.map(([name, group]) => (
                     <Link key={name} to={{ search: params.toString(), hash: anchor(name) }} state={state} replace className="flex shrink-0 items-center gap-2 rounded-full bg-turmeric-soft py-1 pr-4 pl-1 font-semibold hover:bg-turmeric">
-                      <DishArt name={group[0].name} className="size-9 rounded-full" /> {name}
+                      <DishArt name={group[0].name} id={group[0].id} className="size-9 rounded-full" /> {name}
                     </Link>
                   ))}
                 </nav>

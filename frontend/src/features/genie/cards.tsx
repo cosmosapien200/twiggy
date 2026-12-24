@@ -44,7 +44,7 @@ export function OptionsCard({ chat, item }: { chat: Chat; item: ItemOf<'options'
     <ul aria-label="Dishes from Genie" className="space-y-2.5">
       {item.options.map(({ dish, restaurant }) => (
         <li key={dish.dish_id} className="flex gap-3 rounded-xl border bg-card p-2.5">
-          <DishArt name={dish.name} className="size-24 shrink-0 self-start rounded-lg" />
+          <DishArt name={dish.name} id={dish.dish_id} className="size-24 shrink-0 self-start rounded-lg" />
           <div className="min-w-0 flex-1">
             <p className="flex items-start gap-1.5 leading-snug font-bold">
               <FoodMark type={dish.food_type} className="mt-0.5" /> {dish.name}
