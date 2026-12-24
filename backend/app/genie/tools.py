@@ -44,7 +44,8 @@ async def show_options(
         turn.seen_dishes.update(wanted)
         dishes = await get_dishes(session, wanted)
         # Some even cost the same. Then any one of them will do.
-        same = {(dish.restaurant_id, dish.name): dish.id for dish in reversed(dishes.values())}
+        found_ids = [id for id in wanted if id in dishes]
+        same = {(dishes[id].restaurant_id, dishes[id].name): id for id in reversed(found_ids)}
         wanted = [id for id in wanted if id not in dishes or id in same.values()]
         unsafe = find_unsafe(turn.rules, dishes.values())
         # The menu has today's prices, and applies the profile's rules.

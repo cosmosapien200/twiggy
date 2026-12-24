@@ -69,7 +69,7 @@ instead, so it logs out before reaching the private requests.
 ## Notes
 
 - All money is in rupees.
-- Cart item quantity must be 1-20.
+- Cart item quantity must be 1-1000.
 - Order status advances on its own: `PLACED` -> `ACCEPTED` -> `PREPARING` ->
   `OUT_FOR_DELIVERY` -> `DELIVERED`. An order can be cancelled until it is out for delivery.
 - Optional search filters are prefixed with `~` (disabled). Remove the `~` to enable one.

@@ -34,6 +34,7 @@ Each case creates a new user in your development database.
 | `cases/contest.json` | The contest's 40 requests, with our replies | Yes |
 | `cases/extra.json` | Our own harder cases. `about` says what each should show | Yes |
 | `cases/genie.json` | Cases that only Genie can run, with cards, the button and hands-free | Yes |
+| `cases/hinglish.json` | Orders in Hinglish, the way people type and say it. Only for Genie | Yes |
 | `RESULTS.md` | The latest results, failures and fixes. Update it by hand | Yes |
 | `results/` | A summary of each run | Yes |
 | `raw/` | Every message, tool call and result | No |

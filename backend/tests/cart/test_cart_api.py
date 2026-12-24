@@ -154,8 +154,8 @@ async def test_quantity_limits(client, restaurant):
     dish = restaurant.dishes[0]
     user = await new_user(client)
     assert (await add(client, user, dish, 0)).status_code == 422
-    assert (await add(client, user, dish, 21)).status_code == 422
-    assert (await add(client, user, dish, 20)).status_code == 200
+    assert (await add(client, user, dish, 1001)).status_code == 422
+    assert (await add(client, user, dish, 1000)).status_code == 200
     assert (await add(client, user, dish, 1)).status_code == 409
 
 

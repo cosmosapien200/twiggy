@@ -203,6 +203,10 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 
 **Cards for every offer:** if Genie found dishes but its reply shows no card, bill or question, the reply is held back and Genie is told once to call `show_options`. This looks at what happened in the reply, never at its words.
 
+**When Genie is in doubt, it asks:** if a part of a request could mean two things and that changes the order, it must ask instead of picking one. For Genie, `add_to_cart` needs a quantity or null, and `GuardedTools` refuses an add without one. Other agents can leave it out, for 1. The rule is in the instructions and again next to each message, because Sarvam often guesses otherwise. [Decision 40](../DESIGN_DECISIONS.md) has the reasons.
+
+**What the model remembers:** up to 30 earlier messages of the chat, with their tool results. The 31st cuts them back to the newest 20, and so on. Between cuts the start of the history stays the same, because a model's prompt cache only works on an unchanged start. `_load_history` in `service.py` works out the cut from the messages' positions. Everything stays saved, and the user still sees the whole chat.
+
 **Carts:** users also change their carts without Genie, from its cards for example. So each message to the model says what is in the carts at that moment.
 
 **Placing an order:** `why_not_order` in `guard.py` decides. [Decision 29](../DESIGN_DECISIONS.md) lists the rules. Above the budget, it also needs `set_budget`. Genie may raise the budget at any time, but above the one the user knows of, only a yes to a bill that said so counts. If there is no budget, the price limit of a search becomes it. [Decision 31](../DESIGN_DECISIONS.md) has the reasons. Above ₹2,000, `find_asked_again` sets `confirmed_again`, and only if the user was asked again before their latest message. The model can't set it. The button's route passes `by_hand=True` but never `allow_unsafe`.

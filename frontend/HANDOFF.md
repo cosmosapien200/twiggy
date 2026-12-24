@@ -212,7 +212,7 @@ A user has one cart for each restaurant they picked dishes from. Each is ordered
 - A cart with nothing in it isn't in the list, so a user with no dishes gets `[]`.
 - `item_total` leaves out delivery and offers. Only the preview has the final bill.
 - `POST` **adds** to the quantity already there. `PUT` **sets** it. To remove a dish, use `DELETE`, because 0 is refused.
-- At most 20 of each dish.
+- At most 1,000 of each dish.
 - **Adding a dish** puts it in its own restaurant's cart. Nothing has to be cleared, so don't ask.
 - **Order on screen:** the list's order changes with every edit. Keep the restaurants where they were while someone changes a quantity.
 

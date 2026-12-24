@@ -52,6 +52,10 @@ Set the most the user will pay for their next order. Bills above it can't be ord
 they give a budget or change it. If you raise it, tell them: the bill shows the change too, and \
 they must say yes to that bill. After the next order, their usual budget applies again."""
 
+QUANTITY = """\
+How many the user wants. Null if their message leaves any doubt about it: then you will ask them. \
+1 only if they gave no number."""
+
 # A reply ends with text, with a question card, or with nothing if a card already says it all.
 agent = Agent(
     deps_type=Turn,
@@ -102,6 +106,8 @@ class GuardedTools(WrapperToolset[Turn]):
         tools = await super().get_tools(ctx)
         place = tools["place_order"]
         tools["place_order"] = replace(place, tool_def=_describe_place_order(place.tool_def))
+        add = tools["add_to_cart"]
+        tools["add_to_cart"] = replace(add, tool_def=_require_quantity(add.tool_def))
         budget = tools["set_budget"]
         tools["set_budget"] = replace(
             budget, tool_def=replace(budget.tool_def, description=SET_BUDGET)
@@ -159,6 +165,21 @@ def _describe_place_order(tool: ToolDefinition) -> ToolDefinition:
     )
 
 
+def _require_quantity(tool: ToolDefinition) -> ToolDefinition:
+    """Other agents can leave it out, for 1. Genie must give a number, or say that it isn't sure.
+
+    Sarvam took "Order 16 idlis" for order number 16, left the quantity out, and 1 was added.
+    """
+    schema = tool.parameters_json_schema
+    number = {k: v for k, v in schema["properties"]["quantity"].items() if k != "default"}
+    quantity = {"anyOf": [number, {"type": "null"}], "description": QUANTITY}
+    properties = schema["properties"] | {"quantity": quantity}
+    required = [*schema["required"], "quantity"]
+    return replace(
+        tool, parameters_json_schema=schema | {"properties": properties, "required": required}
+    )
+
+
 async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Refuse a call that breaks a rule, or return the arguments to use."""
     match name:
@@ -166,6 +187,11 @@ async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, 
             await _keep_as_budget(turn, args.get("max_total"))
             return await _add_rules_to_search(turn, args)
         case "add_to_cart":
+            if args.get("quantity") is None:
+                raise ToolFailed(
+                    "Not added, because you didn't say how many. If the user's message leaves any "
+                    "doubt, call ask_user with one short question. If they gave no number, add 1"
+                )
             args = await _use_cheapest_twin(turn, args)
             await _require_safe(turn, args.get("dish_id"))
         case "update_cart_item" if args.get("quantity") != 0:

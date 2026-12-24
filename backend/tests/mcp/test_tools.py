@@ -228,7 +228,7 @@ async def test_carts_at_two_restaurants(client, session, fees, open_agent, fake_
         assert [other["restaurant_id"] for other in cart["other_carts"]] == ["r1"]
 
 
-@pytest.mark.parametrize("quantity", [-1, 21])
+@pytest.mark.parametrize("quantity", [-1, 1001])
 async def test_impossible_quantities_are_refused(client, restaurant, open_agent, quantity):
     async with open_agent(await new_user(client)) as agent:
         for tool in ("add_to_cart", "update_cart_item"):

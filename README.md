@@ -157,16 +157,16 @@ A scripted user ordered food from a real AI model, in full conversations that en
 
 | Measure | Genie on Sarvam 105B | Genie on Gemma 4 26B | Another agent on our MCP server |
 |---|---|---|---|
-| Task success | 96% (77 of 80) | 97% (77 of 79) | 96% (65 of 68) |
-| The contest's 40 requests | 40 of 40 | 39 of 40 | 40 of 40 |
-| Constraint violations | 0 | 1 | 2, both in one conversation |
-| Tool calls for each task | 5.0 | 5.0 | 4.6 |
-| Latency of a reply, median | 1.5 s | 6.8 s | 7.9 s |
+| Task success | 96% (77 of 80) | 100% (80 of 80) | 96% (65 of 68) |
+| The contest's 40 requests | 40 of 40 | 40 of 40 | 40 of 40 |
+| Constraint violations | 1 | 0 | 2, both in one conversation |
+| Tool calls for each task | 4.9 | 4.9 | 4.6 |
+| Latency of a reply, median | 1.4 s | 6.8 s | 7.9 s |
 | Cost for each task | ₹0.13 | ₹0.14 | ₹0.15 |
 
 - **Models:** the live site uses Sarvam. Gemma, and Qwen4 35B for the other agent, ran on one home graphics card. The cost is what the same tokens would cost with Sarvam.
-- **Violations:** Genie once ordered above a budget it had forgotten to set, which code now prevents. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
-- **Changed since:** the budget and ₹2,000 rules. Sarvam's results are from after that change. For the other two, we ran only those cases again.
+- **Violations:** told "Order 10 Kadai Paneer", Genie on Sarvam took the 10 for an order number. It showed a bill for 1, and ordered that after a yes. Genie now asks when it is in doubt, and showed no wrong bill in 24 tries. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
+- **Changed since:** both Genie columns are from the morning of 24 December. Since then, Genie asks when a request is unclear, and with that Sarvam passed the contest's 40 again, and 18 of 20 new cases in Hinglish. The other agent ran on 23 December, before the budget rules changed and before agents could read restaurant descriptions.
 - **Never happened:** an unsafe dish in an order, or an order above ₹2,000 without asking again.
 
 [Every failure and what we changed](backend/evals/RESULTS.md) · [How to run them](backend/evals/README.md): `uv run python -m evals.run`
