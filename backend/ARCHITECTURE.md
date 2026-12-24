@@ -209,6 +209,8 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 
 **Stopping:** closing the connection stops the reply. A running tool finishes first, so an order or cart change is never cut in half, and its result is always saved.
 
+**If there are too many requests:** `PatientModel` in `llm.py` waits and tries again, for up to 20 seconds in one reply. One user can send 8 messages a minute.
+
 **If a model fails:** the fallback answers, but only if the first model hadn't started. Otherwise the user sees an error and can try again. Nothing is ever done twice.
 
 **Allergies in the chat:** they come from `note_diet_or_allergy`, or from `avoid_allergens` in a search. `veg_only` in a search isn't taken as a diet, because "something veg" is often just a wish.

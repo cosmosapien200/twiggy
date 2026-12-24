@@ -257,6 +257,19 @@ test('the server pushes the order status', async () => {
   expect(sent('GET /orders/o1/events')).toHaveLength(1)
 })
 
+test('while the model is overloaded, Genie says why it is slow', async () => {
+  openApp('/', {
+    'GET /genie/chat': () => ({ body: chatOf([]) }),
+    [SEND]: () => ({ events: [{ type: 'thinking', busy: true }], hang: true }),
+  })
+  const panel = await openPanel()
+  await say('a salad')
+  expect(await within(panel).findByText('Lots of orders right now, one moment…')).toBeInTheDocument()
+  await userEvent.click(within(panel).getByRole('button', { name: /stop/i }))
+  expect(await within(panel).findByText('You stopped this reply.')).toBeInTheDocument()
+  expect(within(panel).queryByText(/Lots of orders/)).toBeNull()
+})
+
 test('events build up a reply', () => {
   const events = [
     { type: 'thinking' }, text('One '), text('two'),

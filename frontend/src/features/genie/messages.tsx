@@ -15,7 +15,7 @@ const NEAR_END = 120 // pixels
 
 export function Messages() {
   const { data: chat, error, isPending, refetch } = useQuery(chatQuery)
-  const { replying, thinking } = useGenie()
+  const { replying, thinking, busy } = useGenie()
   const list = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const lastTop = useRef(0)
@@ -64,7 +64,7 @@ export function Messages() {
       {(thinking || chat?.is_replying) && (
         <p role="status" className="mt-3 flex items-center gap-2 text-muted-foreground">
           <MovingGenie art="thinks" className="h-20 w-auto" />
-          Thinking…
+          {busy ? 'Lots of orders right now, one moment…' : 'Thinking…'}
         </p>
       )}
       </div>

@@ -5,7 +5,7 @@ import json
 from uuid import UUID
 
 import pytest
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelHTTPError, ModelRateLimitError
 from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
@@ -41,7 +41,7 @@ def of_type(events, kind: str) -> list[dict]:
 
 async def test_the_reply_streams_and_is_saved(chat):
     events = await chat.say("find a dish", [SEARCH], [OPTIONS], "\n\nI found some")
-    assert events[0] == {"type": "thinking"}
+    assert events[0] == {"type": "thinking", "busy": False}
     assert events[-1] == {"type": "done"}
     running, done, *_ = of_type(events, "tool")
     assert running["id"] == done["id"]
@@ -411,3 +411,79 @@ async def test_equal_dishes_get_one_card(chat, session):
     events = await chat.say("rice", [see], [show], "These?")
     [cards] = of_type(events, "options")
     assert [card["dish"]["name"] for card in cards["options"]] == ["Rice", "Dal"]
+
+
+def limited_model(refusals: int, model: FunctionModel) -> tuple[llm.PatientModel, list[int]]:
+    """Says "too many requests" this many times, then answers."""
+    tries: list[int] = []
+
+    async def answer(messages, info):
+        tries.append(1)
+        if len(tries) <= refusals:
+            raise ModelRateLimitError("main", "Too many requests")
+        async for part in model.stream_function(messages, info):
+            yield part
+
+    return llm.PatientModel(FunctionModel(stream_function=answer, model_name="main")), tries
+
+
+@pytest.fixture
+def waits(monkeypatch) -> list[float]:
+    """How long each wait would have been, without waiting."""
+    seconds: list[float] = []
+    sleep = asyncio.sleep
+
+    async def record(delay: float) -> None:
+        if delay > llm.MAX_WAIT_SECONDS:  # the timer that ends slow replies
+            return await sleep(delay)
+        seconds.append(delay)
+        await sleep(0)
+
+    monkeypatch.setattr(llm.asyncio, "sleep", record)
+    return seconds
+
+
+async def test_a_rate_limit_is_waited_out(chat, monkeypatch, waits):
+    model, tries = limited_model(2, FunctionModel(stream_function=chat.model.stream))
+    monkeypatch.setattr(llm, "build_model", lambda: model)
+    events = await chat.say("d1", [add()], "Added")
+    assert of_type(events, "error") == []
+    assert [event["busy"] for event in of_type(events, "thinking")].count(True) == 2
+    assert len(tries) == 4  # two refusals, then the two steps
+    first, second = waits
+    assert first < 1.3 < second
+
+
+async def test_the_fallback_takes_over_from_a_long_rate_limit(chat, monkeypatch, waits):
+    main, _ = limited_model(1000, FunctionModel(stream_function=chat.model.stream))
+    backup = FunctionModel(stream_function=chat.model.stream, model_name="backup")
+    monkeypatch.setattr(llm, "build_model", lambda: FallbackModel(main, backup))
+    events = await chat.say("d1", [add()], "Added")
+    assert of_type(events, "error") == []
+    assert 10 < sum(waits) <= llm.MAX_WAIT_SECONDS  # in the whole reply, not for each step
+
+
+async def test_genie_says_so_when_every_model_is_busy(chat, monkeypatch, waits):
+    main, _ = limited_model(1000, FunctionModel(stream_function=chat.model.stream))
+    backup, _ = limited_model(1000, FunctionModel(stream_function=chat.model.stream))
+    monkeypatch.setattr(llm, "build_model", lambda: FallbackModel(main, backup.wrapped))
+    [error] = of_type(await chat.say("hi", "Hello"), "error")
+    assert error["message"] == service.BUSY
+
+
+async def test_one_user_cannot_use_up_the_rate_limit(chat, open_chat, fake_clock):
+    for _ in range(service.MAX_MESSAGES_PER_MINUTE):
+        await chat.say("hi", "Hello")
+    refused = await chat.send("hi")
+    assert refused.status_code == 429
+    assert "too quickly" in refused.json()["detail"]
+
+    another = (await chat.client.post("/api/genie/chats", headers=chat.user)).json()["id"]
+    first, chat.id = chat.id, another
+    assert (await chat.send("hi")).status_code == 429  # a new chat doesn't help
+
+    chat.id = first
+    friend = await open_chat()
+    await friend.say("hi", "Hello")
+    fake_clock.advance(minutes=1, seconds=1)
+    await chat.say("hi", "Hello")

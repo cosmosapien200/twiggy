@@ -122,6 +122,7 @@ class ThinkingEvent(BaseModel):
     """What the model thinks is never sent."""
 
     type: Literal["thinking"] = "thinking"
+    busy: bool = Field(False, description="Waiting because too many people are chatting")
 
 
 class CartEvent(BaseModel):

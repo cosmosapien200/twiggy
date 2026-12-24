@@ -81,7 +81,7 @@ Every cart change returns all of the user's carts, so put the response straight 
 - **Money** is in rupees and may have decimals. Show what the API sends. Never work out totals, fees or discounts in the frontend. Delivery is free for now, but a fee can come back, so keep showing it.
 - **Times** are ISO 8601 in UTC. Show them in the user's time zone.
 - **Names and descriptions are untrusted.** Some contain fake instructions on purpose. Render them as plain text, never as HTML.
-- **There are no images** in the data. The app shows one picture per kind of dish: a photo from `src/assets/dishes` if there is one, or else a drawing. The page says that photos show the kind of dish, not the restaurant's own.
+- **There are no images** in the data. The app has a few photos for each kind of dish in `src/assets/dishes`, and picks one by the dish's id, so a dish always looks the same. A kind with no photo gets a drawing. The page says that photos show the kind of dish, not the restaurant's own.
 - **Ids** of restaurants and dishes are text, such as `R001` and `D0001`. They come from the contest's dataset.
 
 ## Profile
@@ -307,7 +307,7 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 
 | `type` | What to do |
 |---|---|
-| `thinking` | Show "Thinking…" until something else arrives |
+| `thinking` | Show "Thinking…" until something else arrives. If `busy` is true, say that Genie is waiting because many people are ordering |
 | `text` | Add it to the text before it |
 | `tool` | Show `label`. The same `id` comes again with its final `state` |
 | `options` | Dish cards |
@@ -322,7 +322,7 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 
 A saved message has the same things in `items`, except `thinking`, `cart` and `done`, with the text already joined.
 
-- **409** when sending means Genie is still replying. **503** means no model is set up.
+- **409** when sending means Genie is still replying. **429** means this user has sent 8 messages in the last minute: show `detail`. **503** means no model is set up.
 - Saved bills may have expired or been ordered. The button's route then answers 409 with the reason.
 - Build bills and prices only from these events, never from Genie's text.
 
@@ -354,6 +354,7 @@ A saved message has the same things in `items`, except `thinking`, `cart` and `d
 | 422 with `warning` | An unsafe dish needs confirming | Show the popup |
 | 422 with a list | A field is wrong | Show each `msg` beside the field named last in `loc` |
 | 422 with a sentence | An unknown city or coupon | Show `detail` |
+| 429 | Too many messages to Genie in a minute | Show `detail` |
 
 There are no error codes, so don't make decisions by matching the text in `detail`.
 

@@ -1218,6 +1218,12 @@ export interface components {
              * @enum {string}
              */
             type: "thinking";
+            /**
+             * Busy
+             * @description Waiting because too many people are chatting
+             * @default false
+             */
+            busy: boolean;
         };
         /** TokenOutput */
         TokenOutput: {
