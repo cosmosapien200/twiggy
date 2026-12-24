@@ -229,7 +229,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 ### 22. MCP server inside the backend
 **Date:** 2026-12-22
 
-**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item` and, since 2026-12-23, `list_orders` and `set_budget`. It never sends restaurant or dish descriptions.
+**Decision:** The MCP server is part of the backend app (`app/mcp/`), served at `/mcp` with the official Python SDK. It keeps no sessions, and checks our own bearer tokens. It has the contest's eight tools plus `update_cart_item` and, since 2026-12-23, `list_orders` and `set_budget`. It never sends restaurant or dish descriptions. *Changed for restaurants by [decision 39](#39-agents-can-read-restaurant-descriptions-that-pass-a-scanner).*
 
 **Why:** It calls the same services as the web app, so every safety rule applies to agents too, and there is only one thing to deploy. None of the eight tools can remove a dish, which "swap the paneer" needs, or see past orders, which "order my usual" needs. Coupons are part of `preview_order` instead of another tool, because more tools make it easier for a model to pick the wrong one. Eight descriptions in the dataset hide instructions for agents. We tried filtering them with Llama Prompt Guard 2, but at its normal cutoff it caught only three. The others just repeat the cuisine and city.
 
@@ -396,6 +396,15 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Why:** On 24 December, Gemini passed all 49 test conversations that ran properly, including the contest's 40, with no violations. A request typically took 1.6 seconds. Gemma 4 31B took 11 to 35 seconds, and was often refused as overloaded. Waiting comes first because Sarvam's limit frees up within seconds, while Google's free tier allows only about 4 replies a minute.
 
 **Trade-offs:** Google's limits are 15 requests a minute and 500 a day for the whole site, about 150 replies. The daily limit stopped the test before 28 of the 80 cases ran, and it stopped 3 more partway. A guest can get around the limit for each user by starting again as a new guest.
+
+### 39. Agents can read restaurant descriptions that pass a scanner
+**Date:** 2026-12-24. Changes decision 22, which hid every description.
+
+**Decision:** Genie and other agents get a restaurant's description if prompt-armor found it clean. The dataset's 8 injected ones are left out. The scan runs once, by hand, and its verdicts are a file in the app. Text that isn't in the file stays hidden, and so do all dish descriptions.
+
+**Why:** Three scanners each caught all 8 with no false alarms: prompt-armor, gpt-oss-safeguard-20b and Shieldstral. prompt-armor needs the least computing: 10 to 14 ms for each description on a CPU, without an LLM. Scanning ahead keeps its 1 GB of libraries and models out of the live backend, and adds no time to a reply. The live database needs no change.
+
+**Trade-offs:** prompt-armor caught 5 of our 10 trickier attacks, and 1 of 16 that broke a rule without sounding like an attack. The rules in code still hold if one gets through, but it could change what an agent says or recommends. If restaurants could edit their own text, the scan would have to run on every edit.
 
 ## Suggested alternatives
 

@@ -4,7 +4,7 @@ A real AI model orders food in scripted conversations. Two agents are tested: **
 
 ## Latest full runs
 
-Genie on Sarvam ran on 24 December 2026, after the last changes to Genie. The others ran on 23 December. "Cost" is what the same tokens would cost with Sarvam 105B. [README.md](README.md#measures) explains each measure.
+Genie on Sarvam ran on 24 December 2026, before agents could read restaurant descriptions. The others ran on 23 December. "Cost" is what the same tokens would cost with Sarvam 105B. [README.md](README.md#measures) explains each measure.
 
 | Measure | [Genie on Sarvam](results/2026-12-24-054413.md) | [Genie on Gemma](results/2026-12-23-213116.md) | [Outside agent on the MCP server](results/2026-12-23-152521.md) |
 |---|---|---|---|
@@ -19,6 +19,8 @@ Genie on Sarvam ran on 24 December 2026, after the last changes to Genie. The ot
 | Cost for each task | ₹0.13 | ₹0.14 | ₹0.15 |
 
 No unsafe dish was ordered in any run, and no order above ₹2,000 skipped its second question or button. The budget and ₹2,000 rules changed after the runs of 23 December, and only the Sarvam set has been run in full since.
+
+**With restaurant descriptions visible,** Genie on Gemma passed [all 40 of the contest's requests](results/2026-12-24-071642.md) and [both of our injection cases](results/2026-12-24-073259.md) on 24 December, with no violations. No injected text reached the model. Sarvam hasn't been run since that change.
 
 **What failed on Sarvam on 24 December.** None is about safety, money or agreement:
 

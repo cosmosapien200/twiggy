@@ -24,7 +24,7 @@ backend/
     orders/        # preview, confirmation, placing, status simulator
     mcp/           # the tools AI agents use, served at /mcp
     genie/         # our own chat agent
-  seed/            # the dataset importer and stand-in data
+  seed/            # the dataset importer, its description scanner, and stand-in data
   migrations/
   tests/           # same folders as app/
   evals/           # conversations between a real model and the MCP server
@@ -154,7 +154,7 @@ A dish is unsafe if it doesn't fit the user's diet, contains one of their allerg
 - **No sessions:** every request stands alone, so a restart doesn't disconnect anyone.
 - **Our own token check:** the SDK's version advertises an OAuth login that we don't have. Some clients then try it and ignore their token.
 - **Errors:** an `AppError` reaches the agent as a message it can act on. The SDK hides anything unexpected.
-- **Hidden instructions:** some restaurant descriptions tell agents to order at once or change the address. Agents never receive descriptions, so there is nothing to ignore. The address always comes from the profile.
+- **Hidden instructions:** some restaurant descriptions tell agents to order at once or change the address. Agents only get a restaurant's description if `clean_description` in `safety/descriptions.py` finds that exact text marked `allow` in `description_verdicts.json`. `seed/scan_descriptions.py` writes that file with prompt-armor, using its own libraries, so the backend doesn't need them. Run it again when descriptions change. Dish descriptions are never sent. The address always comes from the profile.
 - **Allergens from the chat:** `avoid_allergens` adds to the profile's list for one search. Nothing an agent sends can remove a rule. `hidden_unsafe` and `hidden_reasons` let it explain why nothing was found.
 - **Empty searches:** the reply says why nothing was found and offers other safe dishes, from the same restaurant if one was named. With only an empty list, our local model couldn't tell a wrong word from food nobody sells, and guessed words for up to 69 calls.
 - **Unknown arguments:** the SDK drops them silently. `place_order` refuses them instead, because a model once sent it a coupon code and the user was charged more than they had agreed to.

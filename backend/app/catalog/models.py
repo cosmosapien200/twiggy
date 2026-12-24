@@ -20,7 +20,7 @@ class Restaurant(Base):
 
     id: Mapped[str] = mapped_column(primary_key=True)  # the dataset's id, such as "R001"
     name: Mapped[str]
-    # Untrusted text: some descriptions contain prompt injections.
+    # Untrusted text: some contain prompt injections. Agents only get it from clean_description.
     description: Mapped[str | None]
     city: Mapped[str] = mapped_column(ForeignKey("cities.name"), index=True)
     area: Mapped[str | None]
