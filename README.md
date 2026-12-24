@@ -153,24 +153,23 @@ These are in code, so no prompt can switch them off:
 
 ## Eval results
 
-A scripted user ordered food from a real AI model, in full conversations that ended in real orders. That covers all 40 of the contest's sample requests, plus our own harder cases, on 23 December 2026.
+A scripted user ordered food from a real AI model, in full conversations that ended in real orders. That covers all 40 of the contest's sample requests, plus our own harder cases, on 23 and 24 December 2026.
 
 | Measure | Genie on Sarvam 105B | Genie on Gemma 4 26B | Another agent on our MCP server |
 |---|---|---|---|
-| Task success | 95% (75 of 79) | 97% (77 of 79) | 96% (65 of 68) |
+| Task success | 96% (77 of 80) | 97% (77 of 79) | 96% (65 of 68) |
 | The contest's 40 requests | 40 of 40 | 39 of 40 | 40 of 40 |
 | Constraint violations | 0 | 1 | 2, both in one conversation |
 | Tool calls for each task | 5.0 | 5.0 | 4.6 |
-| Latency of a reply, median | 1.7 s | 6.8 s | 7.9 s |
+| Latency of a reply, median | 1.5 s | 6.8 s | 7.9 s |
 | Cost for each task | ₹0.13 | ₹0.14 | ₹0.15 |
 
 - **Models:** the live site uses Sarvam. Gemma, and Qwen4 35B for the other agent, ran on one home graphics card. The cost is what the same tokens would cost with Sarvam.
 - **Violations:** Genie once ordered above a budget it had forgotten to set, which code now prevents. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
-- **Changed since:** the budget and ₹2,000 rules. We ran those cases again, but not the full sets.
+- **Changed since:** the budget and ₹2,000 rules. Sarvam's results are from after that change. For the other two, we ran only those cases again.
 - **Never happened:** an unsafe dish in an order, or an order above ₹2,000 without asking again.
 
 [Every failure and what we changed](backend/evals/RESULTS.md) · [How to run them](backend/evals/README.md): `uv run python -m evals.run`
-
 
 ## How AI was used
 

@@ -23,7 +23,7 @@ Northflank: the backend's Docker image, port 8000
 | Database | Neon | Branch `production`, database `twiggy`, Postgres 18, London (`eu-west-2`) |
 | Genie's model | Sarvam | `sarvam-105b`, low thinking. At most 60 requests a minute for the whole site |
 | Website | Vercel | Project `twiggy`, on its own domain |
-| Genie's fallback model | Google AI Studio | `gemma-4-31b-it`, used when Sarvam fails. Much slower |
+| Genie's fallback model | Google AI Studio | `gemini-3.5-flash-lite`, used when Sarvam fails. The free tier allows 15 requests a minute and 500 a day |
 
 Useful addresses:
 
@@ -49,7 +49,7 @@ Environment variables:
 | `PORT` | `8000` |
 | `PROD_DATABASE_URL` | Neon's address for the **`backend`** role |
 | `SARVAM_API_KEY` | The Sarvam key |
-| `GENIE_FALLBACK_URL`, `GENIE_FALLBACK_NAME`, `GENIE_FALLBACK_KEY` | The fallback model, as in `.env.example` |
+| `GENIE_FALLBACK_URL`, `GENIE_FALLBACK_NAME`, `GENIE_FALLBACK_KEY`, `GENIE_FALLBACK_EFFORT` | The fallback model, as in `.env.example` |
 
 Restart the service after changing one. If the database address or Sarvam key is missing, the backend stops at startup and the log names it.
 

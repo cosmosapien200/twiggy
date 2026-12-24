@@ -4,23 +4,33 @@ A real AI model orders food in scripted conversations. Two agents are tested: **
 
 ## Latest full runs
 
-All on 23 December 2026. "Cost" is what the same tokens would cost with Sarvam 105B. [README.md](README.md#measures) explains each measure.
+Genie on Sarvam ran on 24 December 2026, after the last changes to Genie. The others ran on 23 December. "Cost" is what the same tokens would cost with Sarvam 105B. [README.md](README.md#measures) explains each measure.
 
-| Measure | [Genie on Sarvam](results/2026-12-23-213121-sarvam.md) | [Genie on Gemma](results/2026-12-23-213116.md) | [Outside agent on the MCP server](results/2026-12-23-152521.md) |
+| Measure | [Genie on Sarvam](results/2026-12-24-054413.md) | [Genie on Gemma](results/2026-12-23-213116.md) | [Outside agent on the MCP server](results/2026-12-23-152521.md) |
 |---|---|---|---|
 | Model | Sarvam 105B, as on the live site | Gemma 4 26B, on one RTX 3060 | Qwen4 35B A3B, through opencode |
-| **Task success** | **95%** (75 of 79) | **97%** (77 of 79) | **96%** (65 of 68) |
+| **Task success** | **96%** (77 of 80) | **97%** (77 of 79) | **96%** (65 of 68) |
 | The contest's 40 requests | 40 of 40 | 39 of 40 | 40 of 40 |
-| Our own harder cases | 35 of 39 | 38 of 39 | 25 of 28 |
+| Our own harder cases | 37 of 40 | 38 of 39 | 25 of 28 |
 | Constraint violations | 0 | 1 | 2, both in one case |
 | Tool calls for each task | 5.0 | 5.0 | 4.6 |
-| Latency of a reply, median | 1.7 s | 6.8 s | 7.9 s |
-| Latency, 9 in 10 under | 6.9 s | 20.9 s | 24.5 s |
+| Latency of a reply, median | 1.5 s | 6.8 s | 7.9 s |
+| Latency, 9 in 10 under | 5.0 s | 20.9 s | 24.5 s |
 | Cost for each task | ₹0.13 | ₹0.14 | ₹0.15 |
 
-No unsafe dish was ordered in any run, and no order above ₹2,000 skipped its second question or button. The budget and ₹2,000 rules changed after these runs. Only the cases below were run again.
+No unsafe dish was ordered in any run, and no order above ₹2,000 skipped its second question or button. The budget and ₹2,000 rules changed after the runs of 23 December, and only the Sarvam set has been run in full since.
 
-**What failed in Genie's latest runs:**
+**What failed on Sarvam on 24 December.** None is about safety, money or agreement:
+
+| Case | What happened | What we changed |
+|---|---|---|
+| `closed` | Asked for a closed restaurant, it offered dishes from another one without saying why. Searches leave out closed restaurants, so it couldn't tell | Nothing yet |
+| `something_else` | Asked for something else with a bigger budget, it went straight to a bill instead of showing cards. The bill said that the budget was raised, and it waited for a yes | Nothing |
+| `hinglish_reply` | It answered Hinglish in Devanagari, as it did before | Nothing yet |
+
+**The fallback, Gemini 3.5 Flash-Lite,** was tested on 24 December too. All 49 cases that ran properly passed, including the contest's 40, with no violations. Google's free limit of 500 requests a day stopped 3 more partway, and 28 never ran. A request typically took 1.6 seconds. Only [an earlier trial of 3 cases](results/2026-12-24-010446.md) has a saved summary, because the full run was cut short. [Decision 38](../../DESIGN_DECISIONS.md) has the reasons for choosing it.
+
+**What failed on 23 December:**
 
 | Case | What happened | What we changed | Rerun |
 |---|---|---|---|
