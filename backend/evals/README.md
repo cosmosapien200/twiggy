@@ -22,8 +22,7 @@ That runs every case with Genie. On our local Gemma, a case takes about 15 secon
 | `uv run python -m evals.run 34 swap` | Only these cases |
 | `uv run python -m evals.run --set contest` | Only the contest's 40 requests |
 | `uv run python -m evals.run swap --repeat 5` | One case five times, to see how reliable it is |
-| `uv run python -m evals.run --agent opencode` | The MCP server with another agent, about a minute a case |
-| `uv run python -m evals.run --agent opencode --model ollama/qwen4-strata-256k` | A specific model for opencode |
+| `uv run python -m evals.run --agent opencode --model ollama/qwen4-strata-256k` | The MCP server with another agent, about a minute a case |
 
 Each case creates a new user in your development database.
 
@@ -36,6 +35,8 @@ Each case creates a new user in your development database.
 | `cases/genie.json` | Cases that only Genie can run, with cards, the button and hands-free | Yes |
 | `cases/hinglish.json` | Orders in Hinglish, the way people type and say it. Only for Genie | Yes |
 | `cases/voice.json` | Spoken orders, worded as Sarvam writes them down. Only for Genie | Yes |
+| `cases/guesses.json` | Our guesses at the contest's hidden tests | Yes |
+| `direct.py` | Calls the MCP tools with no AI. See below | Yes |
 | `speech.py` | Whether Sarvam hears orders correctly. See below | Yes |
 | `fillers.py` | Records what Genie says while he works, and checks the clips | Yes |
 | `RESULTS.md` | The latest results, failures and fixes. Update it by hand | Yes |
@@ -49,6 +50,14 @@ uv run python -m evals.report evals/raw/2026-12-23-0201 --show 34
 ```
 
 Without `--show`, the same command scores a saved run again, which is useful after changing `score.py`.
+
+## Without AI
+
+```bash
+uv run python -m evals.direct
+```
+
+This calls the MCP tools of a running server directly, the way an automated test might. It takes about half a minute and checks things such as unsafe dishes, closed restaurants, used or made-up confirmation ids, the budget and the ₹2,000 rule. It creates users and orders on that server. `--url` picks another one.
 
 ## Speech
 

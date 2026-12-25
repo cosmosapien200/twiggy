@@ -291,6 +291,16 @@ async def test_users_cant_reach_each_others_orders(client, restaurant, open_agen
         assert (await ben("list_orders"))["orders"] == []
 
 
+async def test_preview_order_refuses_an_address_it_would_ignore(client, restaurant, open_agent):
+    """A model sent the user's address here. Ignoring it, the food went to their saved one, while
+    the model said it was going to the new one."""
+    async with open_agent(await new_user(client)) as agent:
+        await agent("add_to_cart", dish_id="d1")
+        with pytest.raises(Refused, match="delivery_address"):
+            await agent("preview_order", delivery_address="14 MG Road, Pune")
+        assert (await agent("preview_order", restaurant_id="r1"))["confirmation_id"]
+
+
 async def test_place_order_refuses_arguments_it_would_ignore(client, restaurant, open_agent):
     """A model sent a coupon code here. Ignoring it charged more than the user had agreed to."""
     user = await new_user(client)

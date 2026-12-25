@@ -48,8 +48,8 @@ OPENCODE_CONFIG = {
 
 
 SETS = {
-    "genie": ["contest", "extra", "genie", "hinglish", "voice"],
-    "opencode": ["contest", "extra"],
+    "genie": ["contest", "extra", "genie", "hinglish", "voice", "guesses"],
+    "opencode": ["contest", "extra", "guesses"],
 }
 
 
@@ -57,6 +57,9 @@ def main() -> int:
     options = _parse()
     if options.agent == "genie" and options.model:
         sys.exit("Genie's model is in the settings: GENIE_MODEL_URL and GENIE_MODEL_NAME")
+    if options.agent == "opencode" and not options.model:
+        # Left to choose, opencode once used a free cloud model instead of our local one.
+        sys.exit("Say which model opencode should use, such as --model ollama/qwen4-strata-256k")
     if options.set and options.set not in SETS[options.agent]:
         sys.exit("Those cases are only for Genie")
     cases = [
@@ -103,7 +106,7 @@ def _parse() -> argparse.Namespace:
     parser.add_argument("--agent", choices=list(SETS), default="genie")
     parser.add_argument("--set", choices=SETS["genie"])
     parser.add_argument("--repeat", type=int, default=1, help="run each case this many times")
-    parser.add_argument("--model", help="for opencode. Its default if left out")
+    parser.add_argument("--model", help="for opencode, which needs it")
     parser.add_argument("--note", default="", help="a sentence for the summary")
     return parser.parse_args()
 
@@ -114,7 +117,7 @@ def _describe_run(options: argparse.Namespace) -> dict:
     if options.agent == "genie":
         model, client = settings.genie_model_name, "Genie"
     else:
-        model = options.model or "opencode's default model"
+        model = options.model
         client = _output("opencode", "--version")
     return {
         "model": model,

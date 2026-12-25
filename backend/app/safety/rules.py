@@ -34,7 +34,9 @@ def why_unsafe(
         Diet.NONVEG: True,
     }[diet]
     if not suits_diet:
-        reasons.append(f"It doesn't fit a {diet.value} diet")
+        # Many people don't expect egg in a brownie, for example.
+        problem = "It contains egg, which" if food_type == FoodType.EGG else "It"
+        reasons.append(f"{problem} doesn't fit a {diet.value} diet")
 
     contains = set(allergens)
     if food_type == FoodType.EGG:
