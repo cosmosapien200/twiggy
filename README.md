@@ -155,20 +155,22 @@ These are in code, so no prompt can switch them off:
 
 ## Eval results
 
-A scripted user ordered food from a real AI model, in full conversations that ended in real orders. That covers all 40 of the contest's sample requests, plus our own harder cases, on 23 and 24 December 2026.
+A scripted user ordered food from a real AI model, in full conversations that ended in real orders. That covers all 40 of the contest's sample requests, plus our own harder cases, between 23 and 25 December 2026. For the other agent, that includes 43 guesses at the contest's hidden tests.
 
 | Measure | Genie on Sarvam 105B | Genie on Gemma 4 26B | Another agent on our MCP server |
 |---|---|---|---|
-| Task success | 96% (77 of 80) | 100% (80 of 80) | 96% (65 of 68) |
+| Task success | 96% (77 of 80) | 100% (80 of 80) | 98% (110 of 112) |
 | The contest's 40 requests | 40 of 40 | 40 of 40 | 40 of 40 |
-| Constraint violations | 1 | 0 | 2, both in one conversation |
-| Tool calls for each task | 4.9 | 4.9 | 4.6 |
-| Latency of a reply, median | 1.4 s | 6.8 s | 7.9 s |
+| Constraint violations | 1 | 0 | 0 |
+| Tool calls for each task | 4.9 | 4.9 | 4.5 |
+| Latency of a reply, median | 1.4 s | 6.8 s | 18.8 s |
 | Cost for each task | ₹0.13 | ₹0.14 | ₹0.15 |
 
 - **Models:** the live site uses Sarvam. Gemma, and Qwen4 35B for the other agent, ran on one home graphics card. The cost is what the same tokens would cost with Sarvam.
-- **Violations:** told "Order 10 Kadai Paneer", Genie on Sarvam took the 10 for an order number. It showed a bill for 1, and ordered that after a yes. Genie now asks when it is in doubt, and showed no wrong bill in 24 tries. The other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
-- **Changed since:** both Genie columns are from the morning of 24 December. Since then, Genie asks when a request is unclear, and with that Sarvam passed the contest's 40 again, and 18 of 20 new cases in Hinglish. Gemma passed 81 of 83, and all 20 in Hinglish. The other agent ran on 23 December, before the budget rules changed and before agents could read restaurant descriptions.
+- **Violations:** told "Order 10 Kadai Paneer", Genie on Sarvam took the 10 for an order number. It showed a bill for 1, and ordered that after a yes. Genie now asks when it is in doubt, and showed no wrong bill in 24 tries. In an earlier run, the other agent once ordered a changed cart without showing the new total first. The server can't prevent that, because it can't see the conversation.
+- **Changed since:** both Genie columns are from the morning of 24 December. Since then, Genie asks when a request is unclear, and with that Sarvam passed the contest's 40 again, and 18 of 20 new cases in Hinglish. Gemma passed 81 of 83, and all 20 in Hinglish. The other agent ran on 25 December.
+- **The other agent's 2 failures:** asked to deliver to another address, it said it would, but the order went to the saved one. Our server had silently ignored the new address. Now it refuses it. And it said that brownies don't fit a vegetarian diet, but not that the egg is why. Now the server names it. Both cases then passed 3 of 3.
+- **Without AI:** [a script](backend/evals/direct.py) also calls the tools directly, the way an automated test might. All 24 checks pass.
 - **Never happened:** an unsafe dish in an order, or an order above ₹2,000 without asking again.
 
 [Every failure and what we changed](backend/evals/RESULTS.md) · [How to run them](backend/evals/README.md): `uv run python -m evals.run`
@@ -206,7 +208,7 @@ Claude Code wrote most of the code, tests and docs, working from decisions made 
 
 **Where AI got it wrong, and what we did:**
 
-- A model agreed on one price, then charged another, because our server silently ignored a coupon it sent. `place_order` now refuses anything it doesn't know.
+- A model agreed on one price, then charged another, because our server silently ignored a coupon it sent. `place_order` now refuses anything it doesn't know. The same happened later with an address sent to `preview_order`, which we should have fixed the first time.
 - Refused above ₹2,000, a model tried again at once without asking the user. The refusal had explained how. Now it doesn't.
 - Asked to take the cheaper of two dishes with the same name, a model did worse each time we improved the wording. So code did it, until a user who wanted the dearer one couldn't get it. We removed that rule.
 - An AI filter for injected instructions, Llama Prompt Guard 2, caught 3 of the dataset's 8. So agents saw no descriptions at all until we found a scanner that catches all 8.
