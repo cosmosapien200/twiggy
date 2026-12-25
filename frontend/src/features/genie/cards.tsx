@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { messageOf, request, serverNow } from '@/api/client'
 import { cartAt, chatQuery, queryClient, refreshCarts, saveProfile, useCarts, useProfile } from '@/api/queries'
-import type { Chat, ItemOf, Profile } from '@/api/types'
+import type { Chat, ChatMessage, ItemOf, Profile } from '@/api/types'
 import { DishArt } from '@/components/dish-art'
 import { FoodMark } from '@/components/food'
 import { RunProgress } from '@/components/twig'
@@ -16,7 +16,10 @@ import { DIETS } from '@/lib/constants'
 import { fitsDiet } from '@/lib/diet'
 import { allergenList, rupees } from '@/lib/format'
 import { STAGES, STATUS } from '@/lib/order-status'
+import { hasOrdered, isNew } from './chat'
 import { useGenie } from './genie-context'
+import approves from '@/assets/genie-approves.webp'
+import cheers from '@/assets/genie-cheers.webp'
 import tied from '@/assets/genie-tied.webp'
 
 function Card({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -217,20 +220,31 @@ export function RuleCard({ chat, item }: { chat: Chat; item: ItemOf<'rule'> }) {
   )
 }
 
-export function OrderCard({ chat, item }: { chat: Chat; item: ItemOf<'order'> }) {
+export function OrderCard({ chat, message, item }: { chat: Chat; message: ChatMessage; item: ItemOf<'order'> }) {
   // An order can come up several times, but only its last mention needs to be live.
   const mentions = chat.messages.flatMap((message) => message.items).filter((other) => other.type === 'order' && other.order_id === item.order_id)
   if (mentions.at(-1) !== item) return <p className="text-muted-foreground">Order from {item.restaurant}: {rupees(item.total)}</p>
-  return <Tracking item={item} />
+  return <Tracking item={item} message={message} />
 }
 
-function Tracking({ item }: { item: ItemOf<'order'> }) {
+const LARGE_ORDER = 2000 // rupees. He had to ask twice, so he cheers with all six arms
+
+function Tracking({ item, message }: { item: ItemOf<'order'>; message: ChatMessage }) {
   const { data: order } = useOrder(item.order_id)
-  const { leave } = useGenie()
+  const { leave, conversation } = useGenie()
   const status = order && STATUS[order.status]
+  const large = item.total > LARGE_ORDER
+  // In a spoken conversation he is already below, beside the microphone.
+  const celebrates = hasOrdered(message) && order?.status !== 'CANCELLED' && conversation === 'off'
   return (
-    <Card label={`Order from ${item.restaurant}`} className="bg-turmeric">
-      <div role="status">
+    <Card label={`Order from ${item.restaurant}`} className={cn('relative bg-turmeric', celebrates && 'mt-16')}>
+      {celebrates && (
+        <img
+          src={large ? cheers : approves} alt="" width={large ? 350 : 341} height={480}
+          className={cn('absolute -top-14 right-3 h-29 w-auto origin-bottom', isNew(message) && 'animate-pop')}
+        />
+      )}
+      <div role="status" className={cn(celebrates && 'pr-22')}>
         <p className="text-xl font-wide">{status?.title ?? 'Order placed'}</p>
         <p className="mt-1">{item.restaurant} · {rupees(item.total)}</p>
       </div>

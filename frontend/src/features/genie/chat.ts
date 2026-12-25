@@ -27,6 +27,14 @@ export function addEvent(items: ChatItem[], event: StreamEvent): ChatItem[] {
 export const endTools = (items: ChatItem[]) =>
   items.filter((item) => item.type !== 'tool' || item.state !== 'running')
 
+/** Whether this message placed an order, and didn't only look at one. */
+export const hasOrdered = ({ input_type, items }: ChatMessage) =>
+  items.some((item) => item.type === 'order')
+  && (input_type === 'button' || items.some((item) => item.type === 'tool' && item.name === 'place_order' && item.state === 'done'))
+
+/** Sent since the page was opened, so it may move. Older ones are simply there. */
+export const isNew = ({ id }: ChatMessage) => id.startsWith('new-')
+
 let count = 0
 
 /** The id only lives on this page. crypto.randomUUID would need HTTPS, which a phone on the same Wi-Fi doesn't have. */

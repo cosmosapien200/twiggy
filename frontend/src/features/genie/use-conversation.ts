@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApiError, messageOf, request } from '@/api/client'
 import type { Transcript } from '@/api/types'
+import { loudnessOf } from './loudness'
 import microphone from './microphone.worklet.js?url&no-inline'
 import type { Hearing } from './turn-finder'
 import type { FromWorker, ToWorker } from './turn.worker'
@@ -33,6 +34,7 @@ export function useConversation({ hearing, onStart, onHeard }: {
   const [state, setState] = useState<Conversation>('off')
   const current = useRef<Talk | null>(null)
   const upload = useRef<AbortController | null>(null)
+  const loud = useRef(0)
   const latest = useRef({ hearing, onStart, onHeard })
   useEffect(() => { latest.current = { hearing, onStart, onHeard } })
 
@@ -41,6 +43,7 @@ export function useConversation({ hearing, onStart, onHeard }: {
     if (!talk) return
     current.current = null
     talk.ended = true
+    loud.current = 0
     upload.current?.abort()
     talk.close()
     setState('off')
@@ -144,7 +147,11 @@ export function useConversation({ hearing, onStart, onHeard }: {
       ])
       if (talk.ended) return
       const ears = new AudioWorkletNode(context, 'microphone')
-      ears.port.onmessage = ({ data }: MessageEvent<Float32Array>) => { if (!talk.ended) talk.tell({ frame: data }) }
+      ears.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        if (talk.ended) return
+        loud.current = loudnessOf(data)
+        talk.tell({ frame: data })
+      }
       context.createMediaStreamSource(stream).connect(ears).connect(context.destination) // it plays nothing
       void context.resume()
       running = true
@@ -157,5 +164,8 @@ export function useConversation({ hearing, onStart, onHeard }: {
     }
   }, [end, write])
 
-  return useMemo(() => ({ state, start, end }), [state, start, end])
+  /** Of the microphone, right now. */
+  const loudness = useCallback(() => loud.current, [])
+
+  return useMemo(() => ({ state, start, end, loudness }), [state, start, end, loudness])
 }

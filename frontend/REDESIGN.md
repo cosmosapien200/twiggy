@@ -40,7 +40,7 @@ Genie is the AI assistant: a golden genie, opened from a round button in the cor
 
 - **Wide screens:** a panel on the right with two tabs, **Chat** and **Your carts**. The page stays usable beside it, and a menu's own cart column makes way for it.
 - **Phones:** the panel covers the screen. Opening a menu or order from the chat closes it.
-- **Artwork:** `genie-happy` welcomes, `genie-suggests` invites, and `genie-tied` appears when an order above ₹2,000 needs a second yes. Two are animated: `genie-blinks` is the round button, and `genie-thinks` shows while Genie works. `MovingGenie` shows a still picture to people who ask for less motion. The puppy is Twiggy, who delivers. Never use the puppy as Genie.
+- **Artwork:** `genie-happy` welcomes, `genie-suggests` invites, and `genie-tied` appears when an order above ₹2,000 needs a second yes. `genie-listens` listens during a spoken conversation, and `genie-approves` gives a thumbs up on the card of a new order. Above ₹2,000 that is `genie-cheers`, with all six arms. Two are animated: `genie-blinks` is the round button, and `genie-thinks` shows while Genie works. `MovingGenie` shows a still picture to people who ask for less motion. The puppy is Twiggy, who delivers. Never use the puppy as Genie.
 - **While Genie works:** each step appears in plain words, such as "Found 10 dishes", with the thinking genie below until the answer starts.
 - **Dish cards** have the app's own "Add" button and stepper (`DishControl`), and keep working later in the chat. Adding sends no message: Genie gets the current carts with the next one. If the user can't have a dish any more, its card says "Not safe for you" instead.
 - **A bill** that no longer matches the cart offers a new bill instead of "Place order".
@@ -48,7 +48,11 @@ Genie is the AI assistant: a golden genie, opened from a round button in the cor
 - **Home:** an "Ask Genie" box, with examples that suit the time of day.
 - **Page layouts:** use the `roomy:` variant instead of `lg:` inside a page. It measures the page itself, so it also counts the panel.
 
-- **Voice:** the send button is a microphone while the box is empty. One tap starts a conversation: the box says whose turn it is ("Listening…", "Genie is thinking…", "Talk to interrupt Genie"), with an "End" button, until the user ends it or is silent for 30 seconds. Genie answers aloud, and "Stop speaking" shows meanwhile. If the browser can't run the models, it is tap to talk: "Listening…", the seconds, and buttons to cancel and send. Browsers without a microphone never see the button.
+- **Voice:** the send button is a microphone while the box is empty. One tap starts a conversation: Genie appears in place of the box, with whose turn it is ("Listening…", "Genie is thinking…", "Talk to interrupt Genie") and an "End" button, until the user ends it or is silent for 30 seconds. Genie answers aloud, and "Stop speaking" shows meanwhile. If the browser can't run the models, it is tap to talk: "Listening…", the seconds, and buttons to cancel and send. Browsers without a microphone never see the button.
+  - **Genie shows what is happening** (`voice-stage.tsx`): he listens, thinks, speaks or approves, and one picture fades into the next. Only one Genie is shown at a time, so the chat leaves out its own while he is here.
+  - **The smoke from his lamp** (`smoke.ts`) swells with whoever is speaking, with little stars when it is loud. Keep it warm and hand-made, like his pictures: no glowing orbs or bars.
+  - **Less motion:** for people who ask for it, the smoke still changes size, because that shows they are heard, and pictures still fade. Nothing drifts, floats or leans.
+  - **On a phone on its side** (`short:`), Genie and the buttons are next to each other, so the chat keeps some room.
   - `fillers.ts` picks what Genie says while the user waits, and `use-speaker.ts` plays it: one at most for each spoken message, and never over his reply.
   - `turn.worker.ts` runs the models, `turn-finder.ts` decides when a turn starts and ends, `mel.ts` prepares the sound for Smart Turn, and `use-conversation.ts` connects them to the microphone. The models and their licences are in `src/assets/voice`.
 

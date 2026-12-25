@@ -39,7 +39,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const leaving = useRef(false) // Genie is saying goodbye
   const reply = useRef<AbortController | null>(null)
   useEffect(() => () => reply.current?.abort(), [])
-  const { speaking, filling, speak, hush, unlock, fillSilence, step } = useSpeaker()
+  const { speaking, filling, speak, hush, unlock, fillSilence, step, loudness: voiceLoudness } = useSpeaker()
 
   const handle = useCallback((messageId: string, event: StreamEvent) => {
     updateItems(messageId, (items) => addEvent(items, event))
@@ -116,13 +116,22 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     }
   }, [handle, hush, speak, fillSilence])
 
-  const { state: conversation, start: startConversation, end: endConversation } = useConversation({
+  const {
+    state: conversation, start: startConversation, end: endConversation, loudness: microphoneLoudness,
+  } = useConversation({
     // Deaf while he thinks: a yes said now would be for a bill that the user hasn't seen.
     hearing: replying ? 'deaf' : filling ? 'filler' : speaking ? 'guard' : 'listen',
     onStart: hush,
     onHeard: (text) => void send(text, 'hands_free'),
   })
   useEffect(() => { latest.current = { pathname, wide, conversing: conversation !== 'off', endConversation } })
+
+  // What the microphone hears while he thinks doesn't count, so nothing should move with it.
+  const userTurn = !replying && !speaking
+  const loudness = useCallback(
+    () => Math.max(voiceLoudness(), userTurn ? microphoneLoudness() : 0),
+    [voiceLoudness, microphoneLoudness, userTurn],
+  )
 
   const actions = useMemo(() => ({
     show: (message?: string) => {
@@ -178,8 +187,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   }), [send, unlock, hush, startConversation, endConversation])
 
   const genie = useMemo<Genie>(
-    () => ({ open, tab, replying, thinking, busy, speaking, conversation, ...actions }),
-    [open, tab, replying, thinking, busy, speaking, conversation, actions],
+    () => ({ open, tab, replying, thinking, busy, speaking, conversation, loudness, ...actions }),
+    [open, tab, replying, thinking, busy, speaking, conversation, loudness, actions],
   )
   return <GenieContext value={genie}>{children}</GenieContext>
 }

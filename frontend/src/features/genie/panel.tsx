@@ -1,20 +1,23 @@
+import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { ArrowUp, LoaderCircle, MessageCirclePlus, Mic, MicOff, Square, VolumeX, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowUp, MessageCirclePlus, Mic, MicOff, Square, VolumeX, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { messageOf, request } from '@/api/client'
-import { useCarts } from '@/api/queries'
+import { chatQuery, useCarts } from '@/api/queries'
 import type { Transcript } from '@/api/types'
 import happy from '@/assets/genie-happy.webp'
 import { Button } from '@/components/ui/button'
 import { countItems } from '@/lib/format'
 import { useWide } from '@/lib/use-wide'
+import { hasOrdered } from './chat'
 import { useGenie, type GenieTab } from './genie-context'
 import { Messages } from './messages'
 import { MovingGenie } from './moving-genie'
 import { OrderTab } from './order-tab'
 import { CantConverseError } from './use-conversation'
 import { canRecord, useRecorder } from './use-recorder'
+import { VoiceStage } from './voice-stage'
 
 /** The way in, from the corner of every page. */
 export function GenieButton() {
@@ -102,7 +105,8 @@ export function GeniePanel() {
 }
 
 function Composer({ busy }: { busy: boolean }) {
-  const { send, stop, speaking, hush, unlockVoice, conversation, startConversation, endConversation } = useGenie()
+  const { send, stop, speaking, hush, unlockVoice, conversation, startConversation, endConversation, busy: crowded } = useGenie()
+  const { data: chat } = useQuery({ ...chatQuery, enabled: false }) // the messages load it
   const [text, setText] = useState('')
   const [writing, setWriting] = useState(false) // turning a recording into text
   const wide = useWide()
@@ -153,12 +157,39 @@ function Composer({ busy }: { busy: boolean }) {
         : "We couldn't find a microphone that works. You can type instead.")
     }
   }
-  const status = writing || conversation === 'writing' ? 'Writing what you said…'
-    : recorder.state === 'starting' || conversation === 'starting' ? 'Getting ready to listen…'
-      : conversing && busy ? 'Genie is thinking…'
-        : conversing && speaking ? 'Talk to interrupt Genie'
-          : conversation === 'hearing' ? 'Go on, I’m listening…' : 'Listening…'
-  const waiting = writing || conversation === 'writing' || (conversing && busy)
+  if (!typing) {
+    const status = writing || conversation === 'writing' ? 'Writing what you said…'
+      : recorder.state === 'starting' || conversation === 'starting' ? 'Getting ready to listen…'
+        : busy ? (crowded ? 'Lots of orders right now, one moment…' : 'Genie is thinking…')
+          : speaking ? 'Talk to interrupt Genie'
+            : conversation === 'hearing' ? 'Go on, I’m listening…' : 'Listening…'
+    const last = chat?.messages.at(-1)
+    const mood = (busy || speaking) && last && hasOrdered(last) ? 'approves'
+      : busy || writing || conversation === 'writing' ? 'thinks'
+        : speaking ? 'speaks' : 'listens'
+    return (
+      <section aria-label="Voice" className="short:flex short:items-center animate-in border-t bg-linear-to-b from-turmeric-soft to-card pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] duration-300 fade-in-0 slide-in-from-bottom-4">
+        <VoiceStage mood={mood} />
+        <div className="short:flex-1">
+          <p className="mt-2 text-center text-lg leading-tight font-bold">
+            <span role="status">{status}</span>
+            {recorder.state === 'recording' && <span className="ml-2 font-normal text-muted-foreground tabular-nums">0:{String(recorder.seconds).padStart(2, '0')}</span>}
+          </p>
+          <div className="mt-2.5 flex min-h-11 justify-center gap-2 px-3">
+            {conversing && busy && <VoiceButton onClick={stop}><Square className="size-3.5 fill-current" aria-hidden /> Stop</VoiceButton>}
+            {conversing && !busy && speaking && <VoiceButton onClick={hush}><VolumeX aria-hidden /> Stop speaking</VoiceButton>}
+            {conversing && <VoiceButton autoFocus onClick={endConversation}><MicOff aria-hidden /> End</VoiceButton>}
+            {talking && <VoiceButton onClick={recorder.cancel}><X aria-hidden /> Cancel</VoiceButton>}
+            {recorder.state === 'recording' && (
+              <Button type="button" className="h-11 rounded-full px-5 text-base font-bold" aria-label="Send what I said" autoFocus onClick={recorder.finish}>
+                <ArrowUp aria-hidden /> Send
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
+    )
+  }
   return (
     <form onSubmit={submit} className="border-t bg-card px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {speaking && (
@@ -167,53 +198,25 @@ function Composer({ busy }: { busy: boolean }) {
         </Button>
       )}
       <div className="flex items-end gap-2 rounded-3xl border border-input bg-background py-1.5 pr-1.5 pl-4 focus-within:ring-[3px] focus-within:ring-ring/50">
-        {typing ? (
-          <>
-            <label htmlFor="genie-message" className="sr-only">Message Genie</label>
-            <textarea
-              ref={field} id="genie-message" rows={1} maxLength={2000} value={text} placeholder="What are you craving?"
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter also picks a word while typing in Hindi and other languages.
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
-              }}
-              className="field-sizing-content max-h-32 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted-foreground"
-            />
-          </>
-        ) : (
-          <p className="flex min-h-9 flex-1 items-center gap-2.5">
-            {waiting
-              ? <LoaderCircle className="size-4 animate-spin" aria-hidden />
-              : <span className="size-3 rounded-full bg-destructive motion-safe:animate-pulse" aria-hidden />}
-            <span role="status">{status}</span>
-            {recorder.state === 'recording' && (
-              <span className="text-muted-foreground tabular-nums">0:{String(recorder.seconds).padStart(2, '0')}</span>
-            )}
-          </p>
-        )}
-        {talking && (
-          <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Cancel" onClick={recorder.cancel}>
-            <X className="size-5" aria-hidden />
-          </Button>
-        )}
-        {conversing && (
-          <Button type="button" variant="outline" className="h-9 rounded-full border-input bg-card" autoFocus onClick={endConversation}>
-            <MicOff aria-hidden /> End
-          </Button>
-        )}
-        {recorder.state === 'recording' ? (
-          <Button type="button" size="icon" className="rounded-full" aria-label="Send what I said" autoFocus onClick={recorder.finish}>
-            <ArrowUp className="size-5" aria-hidden />
-          </Button>
-        ) : busy ? (
+        <label htmlFor="genie-message" className="sr-only">Message Genie</label>
+        <textarea
+          ref={field} id="genie-message" rows={1} maxLength={2000} value={text} placeholder="What are you craving?"
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter also picks a word while typing in Hindi and other languages.
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
+          }}
+          className="field-sizing-content max-h-32 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted-foreground"
+        />
+        {busy ? (
           <Button type="button" size="icon" className="rounded-full bg-foreground text-background hover:bg-foreground/85" aria-label="Stop" onClick={stop}>
             <Square className="size-3.5 fill-current" aria-hidden />
           </Button>
-        ) : typing && !text.trim() && canRecord() ? (
+        ) : !text.trim() && canRecord() ? (
           <Button type="button" size="icon" className="rounded-full" aria-label="Talk to Genie" onClick={() => void talk()}>
             <Mic className="size-5" aria-hidden />
           </Button>
-        ) : typing && (
+        ) : (
           <Button type="submit" size="icon" className="rounded-full" aria-label="Send" disabled={!text.trim()}>
             <ArrowUp className="size-5" aria-hidden />
           </Button>
@@ -225,3 +228,6 @@ function Composer({ busy }: { busy: boolean }) {
     </form>
   )
 }
+
+const VoiceButton = (props: ComponentProps<typeof Button>) =>
+  <Button type="button" variant="outline" className="h-11 rounded-full border-input bg-card px-5 text-base" {...props} />

@@ -13,6 +13,9 @@
   }
 }
 
+/* A phone on its side. */
+@custom-variant short (@media (height < 30rem));
+
 /*
   Mango, amber and warm wood, taken from the mascot. The logo and artwork are partly red, but in the
   interface red is only ever used for unsafe food and errors, so it always means "stop and read this".
@@ -130,6 +133,28 @@
 }
 @utility animate-wag {
   animation: wag 0.45s ease-in-out 3;
+}
+
+/* Genie floats, pops in when his mood changes, and moves with the sound: --loud goes from 0 to 1. */
+@keyframes float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -5px; }
+}
+@utility animate-float {
+  animation: float 3.6s ease-in-out infinite;
+}
+@keyframes pop {
+  from { opacity: 0; scale: 0.8; }
+  60% { opacity: 1; scale: 1.05; }
+}
+@utility animate-pop {
+  animation: pop 0.35s ease-out;
+}
+@utility leans-in {
+  transform: rotate(calc(var(--loud, 0) * -5deg)) scale(calc(1 + var(--loud, 0) * 0.05));
+}
+@utility sways {
+  transform: translateY(calc(var(--loud, 0) * -5px)) scale(calc(1 + var(--loud, 0) * 0.04));
 }
 
 @media (prefers-reduced-motion: reduce) {
