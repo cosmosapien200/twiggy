@@ -29,7 +29,7 @@ from app.cart.service import get_carts
 from app.catalog.service import find_restaurant, get_dishes
 from app.core import clock, db
 from app.core.errors import ConflictError, NotFoundError, TooManyRequestsError
-from app.genie import llm
+from app.genie import llm, speech
 from app.genie.agent import agent, connect_tools, dish_ids_in
 from app.genie.guard import ChatRules, find_unsafe
 from app.genie.history import dump_messages, finish_messages, load_messages
@@ -89,6 +89,25 @@ async def start_chat(session: AsyncSession, user_id: UUID) -> ChatOutput:
     session.add(chat)
     await session.commit()
     return await _to_output(session, chat)
+
+
+async def speak_reply(session: AsyncSession, user_id: UUID, chat_id: UUID) -> bytes:
+    """Read the latest reply aloud. The words come from the saved chat, never from the request, so
+    nobody can use this to speak something else."""
+    chat = await _find_chat(session, user_id, chat_id)
+    message = await session.scalar(
+        select(ChatMessage)
+        .where(ChatMessage.chat_id == chat.id)
+        .order_by(ChatMessage.position.desc())
+        .limit(1)
+    )
+    if message is None or message.input_type != InputType.TAP:
+        raise NotFoundError("There is nothing to say")
+    text, language = speech.write_speech(message.text, message.items)
+    if not text:
+        raise NotFoundError("There is nothing to say")
+    await session.commit()  # free the database while Sarvam works
+    return await speech.speak(user_id, text, language)
 
 
 async def forget_rules(
@@ -194,7 +213,7 @@ async def start_reply(
         data.text,
         data.page,
         await _name_restaurant(session, data.restaurant_id),
-        data.input_type == InputType.HANDS_FREE,
+        data.input_type,
         carts,
     )
     history = load_messages([part for row in earlier for part in row.model_messages])

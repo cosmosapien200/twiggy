@@ -59,7 +59,8 @@ async function send(method: Method, path: string, { body, signal }: Options, str
   const token = getToken()
   const headers = new Headers()
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  const isFile = body instanceof Blob
+  if (body !== undefined) headers.set('Content-Type', isFile ? body.type : 'application/json')
 
   let response: Response
   let text = ''
@@ -67,7 +68,7 @@ async function send(method: Method, path: string, { body, signal }: Options, str
     response = await fetch(`/api${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isFile ? body : JSON.stringify(body),
       signal,
     })
     if (!stream || !response.ok) text = await response.text()
@@ -88,6 +89,17 @@ async function send(method: Method, path: string, { body, signal }: Options, str
 
 export async function request<T>(method: Method, path: string, options: Options = {}): Promise<T> {
   return (await send(method, path, options, false)).data as T
+}
+
+/** For a reply that is a file, such as sound. */
+export async function requestBlob(method: Method, path: string, options: Options = {}): Promise<Blob> {
+  const { response } = await send(method, path, options, true)
+  try {
+    return await response.blob()
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    throw new ApiError(0, null)
+  }
 }
 
 /**

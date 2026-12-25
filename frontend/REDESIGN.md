@@ -48,4 +48,6 @@ Genie is the AI assistant: a golden genie, opened from a round button in the cor
 - **Home:** an "Ask Genie" box, with examples that suit the time of day.
 - **Page layouts:** use the `roomy:` variant instead of `lg:` inside a page. It measures the page itself, so it also counts the panel.
 
-Still to come: voice, and what Genie remembers.
+- **Voice:** the send button is a microphone while the box is empty. While it listens, the box shows "Listening…", the seconds, and buttons to cancel and send. Genie then answers aloud, and "Stop speaking" shows meanwhile. Browsers without a microphone never see the button.
+
+Still to come: what Genie remembers.

@@ -48,7 +48,7 @@ Environment variables:
 | `PROD` | `true`, which selects Neon and Sarvam |
 | `PORT` | `8000` |
 | `PROD_DATABASE_URL` | Neon's address for the **`backend`** role |
-| `SARVAM_API_KEY` | The Sarvam key |
+| `SARVAM_API_KEY` | The Sarvam key, for Genie's model and voice |
 | `GENIE_FALLBACK_URL`, `GENIE_FALLBACK_NAME`, `GENIE_FALLBACK_KEY`, `GENIE_FALLBACK_EFFORT` | The fallback model, as in `.env.example` |
 
 Restart the service after changing one. If the database address or Sarvam key is missing, the backend stops at startup and the log names it.

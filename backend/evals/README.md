@@ -35,6 +35,8 @@ Each case creates a new user in your development database.
 | `cases/extra.json` | Our own harder cases. `about` says what each should show | Yes |
 | `cases/genie.json` | Cases that only Genie can run, with cards, the button and hands-free | Yes |
 | `cases/hinglish.json` | Orders in Hinglish, the way people type and say it. Only for Genie | Yes |
+| `cases/voice.json` | Spoken orders, worded as Sarvam writes them down. Only for Genie | Yes |
+| `speech.py` | Whether Sarvam hears orders correctly. See below | Yes |
 | `RESULTS.md` | The latest results, failures and fixes. Update it by hand | Yes |
 | `results/` | A summary of each run | Yes |
 | `raw/` | Every message, tool call and result | No |
@@ -46,6 +48,14 @@ uv run python -m evals.report evals/raw/2026-12-23-0201 --show 34
 ```
 
 Without `--show`, the same command scores a saved run again, which is useful after changing `score.py`.
+
+## Speech
+
+```bash
+uv run python -m evals.speech
+```
+
+This speaks 14 orders and short answers with Sarvam, adds noise, and checks what Sarvam hears. It needs `ffmpeg` and `SARVAM_API_KEY`. The first run costs about ₹1, and later ones about ₹0.30, because the clips are kept. A computer's voice is clearer than a person's, so try real voices too.
 
 ## Measures
 

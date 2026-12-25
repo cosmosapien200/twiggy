@@ -23,7 +23,8 @@ Food delivery that AI assistants can order from. Built for India AI Open 2026, o
 | G3 Live order tracking in the chat | Done |
 | Hinglish | Done, for typed chat. Of [20 test conversations](backend/evals/RESULTS.md), Genie passed 18 on Sarvam and all 20 on Gemma |
 | Suggestions by time of day | Partly: the example requests Genie offers change with the time of day |
-| Voice, group orders, suggestions by weather | Not built |
+| Voice | Done: tap the microphone, and Genie answers aloud. In English, Hindi, Tamil or a mix |
+| Group orders, suggestions by weather | Not built |
 
 ## Run it
 
@@ -45,7 +46,7 @@ bun install
 bun run dev                            # http://localhost:5173
 ```
 
-Genie also needs a model: any service with an OpenAI-compatible API. Set `GENIE_MODEL_URL`, `GENIE_MODEL_NAME` and `GENIE_MODEL_KEY` in `backend/.env`. [`.env.example`](backend/.env.example) lists every setting. To use Neon and Sarvam instead, set [`PROD=true`](backend/README.md#local-or-live). Everything else works without one.
+Genie also needs a model: any service with an OpenAI-compatible API. Set `GENIE_MODEL_URL`, `GENIE_MODEL_NAME` and `GENIE_MODEL_KEY` in `backend/.env`. [`.env.example`](backend/.env.example) lists every setting. To use Neon and Sarvam instead, set [`PROD=true`](backend/README.md#local-or-live). Everything else works without one. Voice needs `SARVAM_API_KEY`.
 
 **To log in,** press "Continue as guest" on the first page, or sign up with any email address. No email is sent.
 

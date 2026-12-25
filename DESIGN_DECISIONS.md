@@ -415,6 +415,42 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 
 **Trade-offs:** An unclear request takes one more message. Gemma, which we use for development, sometimes asks about clear ones too.
 
+### 41. Tap to talk, with Sarvam's speech
+**Date:** 2026-12-25. Adds detail to decision 24.
+
+**Decision:** A microphone button in Genie's chat records up to 28 seconds. Sarvam's Saaras v4 turns it into text, which is sent as an ordinary message. Genie's reply is then spoken with Bulbul v4 Flash, in English, Hindi or Tamil. Typed messages get silent replies. Bills are spoken by our code, from the real bill.
+
+**Why:**
+- **Mixed script (`codemix`):** it writes numbers as digits, as in "मुझे 2 Paneer". The other mode, `translit`, writes "do", which also means "give". Sarvam also advises Devanagari for Hindi words that are to be spoken, so Genie answers in the speaker's own script.
+- **The language is detected:** told to expect Hindi, Sarvam wrote "No" as "9".
+- **Code speaks the bill:** the user agrees to what they hear, so it can't be the model's words alone. It also halved the length, because Genie repeated the bill.
+- **Dishes before the restaurant:** names end in numbers, so "from Chaat Hub 1, 2 Dosas" sounds like "one or two dosas".
+- **Numbers in English:** code writes "₹544" as "five hundred forty four rupees", because people mostly say prices that way. A plain 1 stays, for "ek" and "oru".
+
+**Trade-offs:** Speaking starts only when the whole reply is ready. Voice costs an estimated ₹0.20 to ₹0.50 for each message on top of the model, so there are daily limits, and a busy day could use them up. Someone who speaks Hinglish sees Devanagari on the screen. Other Indian languages haven't been tried. The microphone needs HTTPS.
+
+### 42. Genie's own voice
+**Date:** 2026-12-25
+
+**Decision:** Sarvam's `mukul_hi_suspense`, played slower in the browser so that it is deeper, with some bass and the echo of a lamp. He says "Hukum mere aaka!" or "Aalampana!" before a bill. Tamil is less expressive (0.6) than Hindi (1.0).
+
+**Why:** The project owner chose it from 15 samples made to fit Genie's picture. Sarvam's own pitch setting hardly changed the depth. Slowing the sound does, needs no extra library or cost, and the text to speech is asked to talk faster to make up for it. It also hurries from one phrase to the next, so our code puts each on its own line: that alone made the pauses about 0.5 seconds instead of 0.15. Dots and dashes did much less. Speech to text still heard every dish and price correctly.
+
+**Trade-offs:** It is a Hindi voice, so its Tamil and English have an accent. The speed in `speech.py` and `genie-voice.ts` must be changed together.
+
+### 43. Keep Sarvam 105B, not its Conversations version
+**Date:** 2026-12-25. Confirms decision 28.
+
+**Decision:** Genie stays on `sarvam-105b` with low thinking.
+
+**Why:** On the same 10 spoken orders, `sarvam-105b` passed all 10 and `sarvam-105b-conversations` passed 6, twice. It asked needless questions, such as whether "2 kadai" means two portions or two pans, and told the user about its own steps. It can't think before answering.
+
+At first it also answered Tamil and English in Hindi. That was our fault: a note we add to spoken messages had a Hindi example in it. With examples only in the spoken language, that stopped, but it still passed 6.
+
+With typed messages it passed 39 of the contest's 40, against 40. It also ignored a delivery address the user gave, without saying so. Only 9 of our own cases ran, because the test stopped at its ₹5 limit.
+
+**Trade-offs:** With short spoken orders, the Conversations version was twice as fast (0.5 s against 1.1 s). In longer typed ones it wasn't (1.6 s for both). The prices are the same. Our instructions were written for a model that thinks, so it might do better with its own. It takes 32,000 tokens, which most requests fit, but our largest was about 65,000.
+
 ## Suggested alternatives
 
 Ideas we considered and aren't using. They may be worth another look.

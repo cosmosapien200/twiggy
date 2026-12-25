@@ -430,6 +430,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/genie/transcripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe
+         * @description Turn a recording into text. The body is the audio itself: WebM, MP4 or Ogg.
+         */
+        post: operations["transcribe_api_genie_transcripts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genie/chats/{chat_id}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Speak Reply
+         * @description Genie's latest reply as an MP3, if the user spoke. Call it when the reply is done.
+         */
+        post: operations["speak_reply_api_genie_chats__chat_id__speech_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genie/chats/{chat_id}/orders": {
         parameters: {
             query?: never;
@@ -1263,6 +1303,14 @@ export interface components {
              */
             state: "running" | "done" | "failed";
         };
+        /** TranscriptOutput */
+        TranscriptOutput: {
+            /**
+             * Text
+             * @description What was said. Send it as a message with input_type tap
+             */
+            text: string;
+        };
         /**
          * UserKind
          * @enum {string}
@@ -2042,6 +2090,57 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_api_genie_transcripts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptOutput"];
+                };
+            };
+        };
+    };
+    speak_reply_api_genie_chats__chat_id__speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/mpeg": unknown;
                 };
             };
             /** @description Validation Error */

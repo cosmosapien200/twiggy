@@ -193,6 +193,7 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 | `prompt.py`, `labels.py` | What the model is told, and what the user sees while it works |
 | `history.py` | Saves a conversation so that a model can continue it |
 | `llm.py` | Connects to the models in the settings |
+| `speech.py` | Speech to text and back, by Sarvam, and what to say aloud |
 
 **A reply, step by step**
 
@@ -210,6 +211,15 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 **Carts:** users also change their carts without Genie, from its cards for example. So each message to the model says what is in the carts at that moment.
 
 **Placing an order:** `why_not_order` in `guard.py` decides. [Decision 29](../DESIGN_DECISIONS.md) lists the rules. Above the budget, it also needs `set_budget`. Genie may raise the budget at any time, but above the one the user knows of, only a yes to a bill that said so counts. If there is no budget, the price limit of a search becomes it. [Decision 31](../DESIGN_DECISIONS.md) has the reasons. Above ₹2,000, `find_asked_again` sets `confirmed_again`, and only if the user was asked again before their latest message. The model can't set it. The button's route passes `by_hand=True` but never `allow_unsafe`.
+
+**Voice:** the web app records, and `POST /genie/transcripts` returns the text. The app then sends it as a normal message with `input_type` `tap`, so every rule here applies. When the reply is done, `POST /genie/chats/{id}/speech` returns it as an MP3.
+
+- The words come from the saved reply, never from the request, so nobody can use our credits to speak something else.
+- `write_speech` describes a bill from the real bill: dishes, restaurant, total and budget, then the question. Genie's own words after a bill stay on the screen. It also picks the language by the script of the words.
+- `numbers.py` writes numbers as English words before they are spoken.
+- The web app makes the voice deeper by playing it slower, so `PACE` asks for faster speech. The two belong together.
+- `Allowance` limits listening and speaking separately: 8 a minute and 50 a day for each user, and 150 a day for the whole site. It lives in memory, so a restart clears it, and several copies of the app would each have their own.
+- Recordings are passed on to Sarvam and never saved by us.
 
 **Stopping:** closing the connection stops the reply. A running tool finishes first, so an order or cart change is never cut in half, and its result is always saved.
 

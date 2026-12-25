@@ -170,5 +170,18 @@ An earlier test, before this eval existed, found that the model placed an order 
 | [24 Dec, 171057](results/2026-12-24-171057.md) | Eight cases on Gemini, the fallback, asking when in doubt | 5 of 8 | 2 |
 | 24 Dec, [170308](results/2026-12-24-170308.md), [172300](results/2026-12-24-172300.md), [173518](results/2026-12-24-173518.md) | **Genie on Gemma, every case but Hinglish**, asking when in doubt. It failed `injected_list` and `clear_14` | 81 of 83 | 37 |
 | [24 Dec, 174028](results/2026-12-24-174028.md) | `hi_swap` on Gemma, after changing the case | 1 of 1 | 1 |
+| [25 Dec, 052403](results/2026-12-25-052403.md) | Spoken orders on Gemma, worded as Sarvam writes them down | 7 of 8 | 4 |
+| [25 Dec, 055548](results/2026-12-25-055548.md) | **Spoken orders on Sarvam 105B**, with two in Tamil | 10 of 10 | 1 |
+| [25 Dec, 055549](results/2026-12-25-055549.md) | The same on Sarvam 105B Conversations | 6 of 10 | 1 |
+| [25 Dec, 055703](results/2026-12-25-055703.md) | Four of them twice on Sarvam 105B, now told which language was spoken | 8 of 8 | 1 |
+| [25 Dec, 055851](results/2026-12-25-055851.md) | Three on Sarvam 105B, with examples only in the spoken language | 3 of 3 | 1 |
+| [25 Dec, 055852](results/2026-12-25-055852.md) | All ten on Conversations again, with the same changes | 6 of 10 | 1 |
+| [25 Dec, 060036](results/2026-12-25-060036.md) | The contest's 40 and 9 of our own on Conversations, typed. Stopped at a ₹5 limit, with 34 left | 46 of 49 | 4 |
+
+**Voice:** [our speech check](README.md#speech) found that Sarvam's speech to text heard all 14 test lines correctly.
+
+- **Gemma,** in `vo_fourteen`: asked for 14, it asked "1 or 4?", took the script's "yes" as 1, and ordered that.
+- **Replies in Hindi to Tamil and English:** Sarvam 105B did it once, and Conversations nearly always. We caused it. The note we add to spoken messages had a Hindi example for everyone. Now it names the spoken language, with an example in that language, and both models answer in it.
+- **Sarvam 105B** passed everything else. **Conversations** is twice as fast, but asked needless questions both times, so its orders weren't finished. In the first `vo_misheard` it also billed a Dal Makhani that nobody asked for, which that case doesn't check. With typed messages it passed 39 of the contest's 40, where Sarvam 105B passed all 40, and was no faster (1.6 s). It ignored a new delivery address without saying so (`address`), swapped in the ₹343 Combo instead of the plain dish (`swap`), and answered "something nice" without a question. We kept Sarvam 105B ([decision 43](../../DESIGN_DECISIONS.md)).
 
 To run them yourself, see [README.md](README.md).

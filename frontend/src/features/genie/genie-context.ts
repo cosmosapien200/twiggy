@@ -1,4 +1,5 @@
 import { createContext, use } from 'react'
+import type { MessageInput } from '@/api/types'
 
 export type GenieTab = 'chat' | 'order'
 
@@ -17,9 +18,15 @@ export interface Genie {
   thinking: boolean
   /** Too many people are chatting, so the model is waiting for its turn. */
   busy: boolean
-  send(text: string): void
+  /** Genie answers aloud if the message was spoken, which is "tap". */
+  send(text: string, how?: MessageInput['input_type']): void
   stop(): void
   startNewChat(): Promise<void>
+  speaking: boolean
+  /** Call this during a tap, before Genie has something to say. */
+  unlockVoice(): void
+  /** Stop Genie's voice. */
+  hush(): void
   /** Order a bill from this chat. Only ever called when the user presses the button. */
   placeOrder(confirmationId: string): Promise<void>
 }
