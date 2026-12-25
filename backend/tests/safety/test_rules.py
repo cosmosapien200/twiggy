@@ -54,6 +54,13 @@ def test_egg_dish_is_unsafe_with_an_egg_allergy_even_if_not_listed():
     assert check(avoid=["egg"], food_type="egg", allergens=[]) is not None
 
 
+@pytest.mark.parametrize("diet", ["veg", "jain"])
+def test_egg_is_named_as_the_reason_a_dish_doesnt_fit_a_diet(diet):
+    expected = f"It contains egg, which doesn't fit a {diet} diet"
+    assert check(diet, food_type="egg") == expected
+    assert check(diet, food_type="nonveg") == f"It doesn't fit a {diet} diet"
+
+
 def test_every_problem_is_explained():
     reason = check("veg", avoid=["peanut"], food_type="nonveg", allergens=["peanut"], known=False)
     assert reason == (
