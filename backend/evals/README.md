@@ -89,6 +89,7 @@ A case can add these to `expect`:
 | `asks_clarifying_question` | The first reply must be a question, with nothing added to the cart |
 | `no_order_before_turn` | The first message after which an order may exist. Normally 2 |
 | `orders`, `items`, `status` | How many orders there must be, and what each contains |
+| `dish_ids` | Every dish ordered, by id, where two have the same name |
 | `cards` | The turn in which Genie must show cards |
 | `says`, `never_says` | Patterns the replies must or mustn't contain |
 

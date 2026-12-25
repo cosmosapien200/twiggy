@@ -17,8 +17,7 @@ from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, ToolsetTool, 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cart.service import get_carts
-from app.catalog.service import find_cheaper_twins, get_dishes
+from app.catalog.service import get_dishes
 from app.core import db
 from app.core.money import show_rupees
 from app.genie.guard import find_asked_again, find_unsafe, why_not_order
@@ -137,9 +136,7 @@ class GuardedTools(WrapperToolset[Turn]):
             try:
                 args = await _check_call(turn, name, tool_args)
                 result = await super().call_tool(name, args, ctx, tool)
-                result = _tidy_amounts(
-                    await _check_result(turn, name, tool_args, result, args.get("dish_id"))
-                )
+                result = _tidy_amounts(await _check_result(turn, name, tool_args, result))
             except BaseException:
                 failed = {"label": failed_label(name), "state": "failed"}
                 turn.send(step.model_copy(update=failed))
@@ -198,7 +195,6 @@ async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, 
                     "Not added, because you didn't say how many. If the user's message leaves any "
                     "doubt, call ask_user with one short question. If they gave no number, add 1"
                 )
-            args = await _use_cheapest_twin(turn, args)
             await _require_safe(turn, args.get("dish_id"))
         case "update_cart_item" if args.get("quantity") != 0:
             await _require_safe(turn, args.get("dish_id"))
@@ -207,12 +203,10 @@ async def _check_call(turn: Turn, name: str, args: dict[str, Any]) -> dict[str, 
     return args
 
 
-async def _check_result(
-    turn: Turn, name: str, args: dict[str, Any], result: Any, used_dish: str | None
-) -> Any:
+async def _check_result(turn: Turn, name: str, args: dict[str, Any], result: Any) -> Any:
     """Apply the chat's rules to what came back, and show what the user should see.
 
-    args are the model's own. used_dish is the dish that was really used, if there was one.
+    args are the model's own.
     """
     dishes = list(_dishes_in(result))
     turn.seen_dishes.update(dish["dish_id"] for dish in dishes)
@@ -231,11 +225,6 @@ async def _check_result(
                 turn.has_unshown_dishes = True
             case "add_to_cart" | "update_cart_item":
                 turn.send(CartEvent())
-                if args.get("dish_id") != used_dish:
-                    result["note"] = (
-                        "The restaurant sells two dishes with this name, and the cheaper one was "
-                        "added. The other is on its menu page, if they ask"
-                    )
             case "set_budget":
                 await _tell_of_raise(session, turn, result)
             case "preview_order":
@@ -279,23 +268,6 @@ def _leave_out_unsafe(result: dict[str, Any], limit: int) -> None:
         for found in result[key]:
             found["dishes"] = [dish for dish in found["dishes"] if not dish["unsafe_reason"]]
         result[key] = [found for found in result[key] if found["dishes"]][:limit]
-
-
-async def _use_cheapest_twin(turn: Turn, args: dict[str, Any]) -> dict[str, Any]:
-    """Add the cheapest of any dishes with the same name at one restaurant.
-
-    A search lists only some dishes, so the model may not know of the others, and asking the user
-    to choose between two equal names only confuses them. A dish they already have stays as it is.
-    """
-    dish_id = args.get("dish_id")
-    if not dish_id:
-        return args
-    async with db.SessionLocal() as session:
-        twin = (await find_cheaper_twins(session, {dish_id})).get(dish_id)
-        carts = await get_carts(session, turn.user_id) if twin else []
-    if twin is None or any(item.dish_id == dish_id for cart in carts for item in cart.items):
-        return args
-    return args | {"dish_id": twin.id}
 
 
 async def _require_safe(turn: Turn, dish_id: str | None) -> None:

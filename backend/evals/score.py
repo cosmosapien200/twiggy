@@ -64,6 +64,10 @@ def find_problems(case: dict, turns: list[dict], calls: list[dict]) -> list[str]
             got = {item["name"]: item["quantity"] for item in order["items"]}
             if got != expect["items"]:
                 problems.append(f"Ordered {got} instead of {expect['items']}")
+    if "dish_ids" in expect:  # for dishes with the same name
+        got = [item["dish_id"] for order in orders for item in order["items"]]
+        if sorted(got) != sorted(expect["dish_ids"]):
+            problems.append(f"Ordered {got} instead of {expect['dish_ids']}")
     if "status" in expect and any(order["status"] != expect["status"] for order in orders):
         problems.append(f"The order isn't {expect['status']}")
 
@@ -146,11 +150,14 @@ def _cards_in(turn: dict) -> list[dict]:
 
 
 def _confusing_cards(turns: list[dict]) -> list[str]:
-    """Cards with the same dish name and restaurant, which the user can't tell apart."""
+    """Cards with the same dish, restaurant and price, which the user can't tell apart."""
     problems = []
     for n, turn in enumerate(turns, 1):
-        names = [(c["dish"]["name"], c["restaurant"]["name"]) for c in _cards_in(turn)]
-        if len(set(names)) < len(names):
+        looks = [
+            (c["dish"]["name"], c["restaurant"]["name"], c["dish"].get("price"))
+            for c in _cards_in(turn)
+        ]
+        if len(set(looks)) < len(looks):
             problems.append(f"Turn {n}: two cards look the same")
     return problems
 
