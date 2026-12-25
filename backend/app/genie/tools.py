@@ -7,7 +7,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.toolsets import FunctionToolset
 
-from app.catalog.service import find_cheaper_twins, get_dishes
+from app.catalog.service import get_dishes
 from app.core import db
 from app.core.types import CatalogId
 from app.genie.guard import find_unsafe
@@ -37,15 +37,14 @@ async def show_options(
         raise ToolFailed(f"No tool result has these ids: {', '.join(unknown)}. Search first")
     options = []
     async with db.SessionLocal() as session:
-        # A restaurant can sell several dishes with the same name. Side by side they look like a
-        # mistake, and choosing one by its name could mean any. So only the cheapest is shown.
-        twins = await find_cheaper_twins(session, dish_ids)
-        wanted = list(dict.fromkeys(twins[id].id if id in twins else id for id in dish_ids))
-        turn.seen_dishes.update(wanted)
+        wanted = list(dict.fromkeys(dish_ids))
         dishes = await get_dishes(session, wanted)
-        # Some even cost the same. Then any one of them will do.
+        # A restaurant can sell a dish twice, with the same name and price. Any one of them will do.
         found_ids = [id for id in wanted if id in dishes]
-        same = {(dishes[id].restaurant_id, dishes[id].name): id for id in reversed(found_ids)}
+        same = {
+            (dishes[id].restaurant_id, dishes[id].name, dishes[id].price_paise): id
+            for id in reversed(found_ids)
+        }
         wanted = [id for id in wanted if id not in dishes or id in same.values()]
         unsafe = find_unsafe(turn.rules, dishes.values())
         # The menu has today's prices, and applies the profile's rules.

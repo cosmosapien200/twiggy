@@ -208,5 +208,5 @@ Claude Code wrote most of the code, tests and docs, working from decisions made 
 
 - A model agreed on one price, then charged another, because our server silently ignored a coupon it sent. `place_order` now refuses anything it doesn't know.
 - Refused above ₹2,000, a model tried again at once without asking the user. The refusal had explained how. Now it doesn't.
-- Asked to take the cheaper of two dishes with the same name, a model did worse each time we improved the wording. Code now does it.
+- Asked to take the cheaper of two dishes with the same name, a model did worse each time we improved the wording. So code did it, until a user who wanted the dearer one couldn't get it. We removed that rule.
 - An AI filter for injected instructions, Llama Prompt Guard 2, caught 3 of the dataset's 8. So agents saw no descriptions at all until we found a scanner that catches all 8.

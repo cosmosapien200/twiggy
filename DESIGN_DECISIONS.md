@@ -299,7 +299,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 - **Allergies and diets said in a chat:** they apply to everything for the rest of that chat, and only add to the profile. Saving them to the profile is the user's choice.
 - **Meaning:** the model decides what the user means. Our code never looks for particular words in a message or a reply.
 - **Dishes come as cards:** if a reply found dishes but shows no card, bill or question, it is sent back once, before the user sees it. Added after Gemma offered dishes in words alone.
-- **Same name, same restaurant:** the contest's data has 739 such groups. Genie always shows and adds the cheapest. A user who wants another can add it from the menu. The menu page still lists them all.
+- **Same name, same restaurant:** the contest's data has 739 such groups. Genie always shows and adds the cheapest. A user who wants another can add it from the menu. The menu page still lists them all. **Superseded by [decision 46](#46-genie-adds-exactly-the-dish-that-was-chosen).**
 - **Speaking:** Genie only speaks when spoken to.
 
 **Why:** A model can be talked into things, or make mistakes, so it must not be able to break these. Lists of words such as "yes" or "peanut" would fail in Hinglish, and look safer than they are. We improve understanding with instructions and thinking instead.
@@ -479,6 +479,17 @@ With typed messages it passed 39 of the contest's 40, against 40. It also ignore
 - **No promises:** a filler never says "placing your order", because the guard may refuse it.
 
 **Trade-offs:** With only one filler for each message, a long search still has a few silent seconds after it. A reply that is ready while a filler plays waits for it, at most 0.9 seconds. While a filler plays, the user must talk for 1.2 seconds to interrupt, or its echo could count as them. While Genie is still thinking, only the Stop button interrupts him. A new voice needs new clips (`backend/evals/fillers.py`).
+
+### 46. Genie adds exactly the dish that was chosen
+**Date:** 2026-12-25. Replaces one rule of decision 29.
+
+**Decision:** Genie no longer swaps a dish for the cheapest one with the same name at that restaurant. It adds the dish the model chose. Cards can show both, unless they also cost the same. The dataset stays as it is.
+
+**Why:** A user asked for the ₹343 Masala Dosa (Combo) four times, and our code swapped it for the ₹286 one each time. Genie then blamed the app. In 510 of the 739 groups the prices differ, so a user could never get the dearer dish by asking.
+
+**Alternative:** hiding 882 dishes whose name is repeated, keeping the cheapest of each. It would also hide 270 that are dearer but better rated.
+
+**Trade-offs:** If the user only says the name, the model may not know of a cheaper one, because a search lists only some dishes. The bill always shows the price before they agree.
 
 ## Suggested alternatives
 

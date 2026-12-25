@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, contains_eager, joinedload, selectinload
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from app.catalog.models import Dish, Restaurant
 from app.core.errors import NotFoundError
@@ -77,21 +77,6 @@ async def get_dishes(session: AsyncSession, ids: Collection[str]) -> dict[str, D
         .options(joinedload(Dish.restaurant), selectinload(Dish.allergens))
     )
     return {dish.id: dish for dish in dishes}
-
-
-async def find_cheaper_twins(session: AsyncSession, ids: Collection[str]) -> dict[str, Dish]:
-    """For each of these dishes, the cheapest with the same name at the same restaurant.
-
-    Dishes that are the cheapest themselves are left out.
-    """
-    twin = aliased(Dish)
-    rows = await session.execute(
-        select(Dish.id, twin)
-        .join(twin, (twin.restaurant_id == Dish.restaurant_id) & (twin.name == Dish.name))
-        .where(Dish.id.in_(ids), twin.is_available, twin.price_paise < Dish.price_paise)
-        .order_by(twin.price_paise.desc(), twin.id)  # so that the cheapest is kept
-    )
-    return {dish_id: cheaper for dish_id, cheaper in rows}
 
 
 async def find_restaurant(session: AsyncSession, restaurant_id: str) -> Restaurant | None:

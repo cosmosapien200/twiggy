@@ -358,44 +358,21 @@ async def test_a_slow_reply_ends(chat, session, monkeypatch):
     assert events[-2].message == service.TOO_SLOW
 
 
-async def test_cards_leave_out_lookalikes(chat, session):
-    """Two dishes with the same name from one restaurant would look like a mistake."""
-    twins = [
-        make_dish("t1", name="Rice", price_paise=34100),
-        make_dish("t2", name="Rice", price_paise=27200),
-    ]
-    await save(session, make_restaurant("r2", dishes=[*twins, make_dish("t3")]))
-    show = ("show_options", {"dish_ids": ["t1", "t2", "t3"]})
-    events = await chat.say("rice", [("get_menu", {"restaurant_id": "r2"})], [show], "Which one?")
-    [card] = of_type(events, "options")
-    assert [option["dish"]["dish_id"] for option in card["options"]] == ["t2", "t3"]
-
-
-async def test_a_cheaper_dish_with_the_same_name_comes_first(chat, session):
-    """A search lists only some dishes of a restaurant, so the model could miss the cheaper one."""
+async def test_the_user_gets_the_dearer_of_two_dishes_with_the_same_name(chat, session):
+    """Genie once swapped it for the cheaper one, however often the user asked for this one."""
     dishes = [
         make_dish("t1", name="Rice", price_paise=34100),
         make_dish("t2", name="Rice", price_paise=27200),
-        make_dish("t3", name="Rice", price_paise=30000),
-        make_dish("t4", name="Rice", price_paise=10000, is_available=False),
     ]
     await save(session, make_restaurant("r2", dishes=dishes))
     see = ("get_menu", {"restaurant_id": "r2"})
-    show = ("show_options", {"dish_ids": ["t1"]})
-    events = await chat.say("rice", [see], [show], "This one?")
-    assert of_type(events, "options")[0]["options"][0]["dish"]["dish_id"] == "t2"
+    show = ("show_options", {"dish_ids": ["t1", "t2"]})
+    events = await chat.say("rice", [see], [show], "Which one?")
+    [card] = of_type(events, "options")
+    assert [option["dish"]["price"] for option in card["options"]] == [341, 272]
 
-    await chat.say("add it", [add("t1")], "Done")
-    added = tool_returns(chat)[-1].content
-    assert [item["dish_id"] for item in added["items"]] == ["t2"]
-    assert "cheaper one was added" in added["note"]
-
-    # One that the user added from the menu page isn't swapped.
-    item = {"dish_id": "t3", "quantity": 1}
-    await chat.client.post("/api/carts/items", json=item, headers=chat.user)
-    await chat.say("one more of the ₹300 one", [add("t3")], "Done")
-    items = tool_returns(chat)[-1].content["items"]
-    assert {item["dish_id"]: item["quantity"] for item in items} == {"t2": 1, "t3": 2}
+    await chat.say("the ₹341 one", [add("t1")], "Done")
+    assert [item["dish_id"] for item in tool_returns(chat)[-1].content["items"]] == ["t1"]
 
 
 async def test_words_before_the_cards_are_not_repeated(chat):
