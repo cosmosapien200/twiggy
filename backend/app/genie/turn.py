@@ -10,6 +10,7 @@ from app.genie.schemas import (
     BillItem,
     CartEvent,
     DoneEvent,
+    GoodbyeEvent,
     Item,
     OptionsItem,
     OrderItem,
@@ -57,7 +58,7 @@ class Turn:
         self._events.put_nowait(event)
         if isinstance(event, OptionsItem | QuestionItem | BillItem | OrderItem | CartEvent):
             self.has_unshown_dishes = False
-        if isinstance(event, ThinkingEvent | CartEvent | DoneEvent):
+        if isinstance(event, ThinkingEvent | CartEvent | GoodbyeEvent | DoneEvent):
             return
         if isinstance(event, TextItem) and self.items and isinstance(self.items[-1], TextItem):
             self.items[-1] = TextItem(text=self.items[-1].text + event.text)

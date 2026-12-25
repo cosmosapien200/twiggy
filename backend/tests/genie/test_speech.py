@@ -7,6 +7,7 @@ import pytest
 
 from app.core.config import settings
 from app.genie import speech
+from app.genie.guard import HANDS_FREE_WORDS
 from app.genie.models import InputType
 from app.genie.prompt import describe_message
 from tests.genie.conftest import BILL, add, last_prompt, place_last_bill
@@ -153,6 +154,43 @@ async def test_a_bill_that_was_just_ordered_is_not_read_again(session, open_chat
     assert len(await chat.orders()) == 1
     await hear(chat)
     assert sarvam.said["text"] == "Your wish is granted!\n\nIt is on its way."
+
+
+async def test_hands_free_the_user_is_told_what_to_say(client, session, open_chat, sarvam, fees):
+    wav = await listen(client, await new_user(client), CLIP, {"Content-Type": "audio/wav"})
+    assert wav.status_code == 200
+    await save(session, make_restaurant(dishes=[make_dish()]))
+    chat = await open_chat()
+    await chat.say("ஒரு dosa வேணும்", [add()], [BILL], "சரியா?", input_type="hands_free")
+    messages, _ = chat.model.requests[-1]
+    assert "They spoke Tamil" in last_prompt(messages)
+    assert (await hear(chat)).status_code == 200
+    assert "ஆமா, order பண்ணுங்க" in sarvam.said["text"]
+    await chat.say("ஆமா, order பண்ணுங்க", place_last_bill, "சரி", input_type="hands_free")
+    assert len(await chat.orders()) == 1  # what they are told to say is long enough
+
+
+async def test_genie_can_end_a_spoken_conversation(open_chat):
+    chat = await open_chat()
+    bye = [("end_conversation", {})]
+    events = await chat.say("बस, bye", bye, "फिर मिलेंगे!", input_type="hands_free")
+    kinds = [event["type"] for event in events]
+    assert kinds.index("goodbye") < kinds.index("text")
+    assert {event["name"] for event in events if event["type"] == "tool"} == {"end_conversation"}
+    [message] = (await chat.saved())["messages"]
+    assert [item["type"] for item in message["items"]] == ["tool", "text"]  # nothing to replay
+
+    for kind in ("typed", "tap"):  # there is nothing to end
+        await chat.say("bye", "Bye!", input_type=kind)
+        _, info = chat.model.requests[-1]
+        assert "end_conversation" not in {tool.name for tool in info.function_tools}
+
+
+@pytest.mark.parametrize("language", speech.PHRASES)
+def test_the_words_to_order_with_are_enough(language):
+    words = {"en": "Yes, place the order", "hi": "हाँ, order कर दो", "ta": "ஆமா, order பண்ணுங்க"}
+    assert words[language] in speech.PHRASES[language].ask_hands_free
+    assert len(words[language].split()) >= HANDS_FREE_WORDS
 
 
 async def test_only_replies_to_speech_are_spoken(open_chat, sarvam):

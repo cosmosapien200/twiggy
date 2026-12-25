@@ -37,6 +37,7 @@ Each case creates a new user in your development database.
 | `cases/hinglish.json` | Orders in Hinglish, the way people type and say it. Only for Genie | Yes |
 | `cases/voice.json` | Spoken orders, worded as Sarvam writes them down. Only for Genie | Yes |
 | `speech.py` | Whether Sarvam hears orders correctly. See below | Yes |
+| `fillers.py` | Records what Genie says while he works, and checks the clips | Yes |
 | `RESULTS.md` | The latest results, failures and fixes. Update it by hand | Yes |
 | `results/` | A summary of each run | Yes |
 | `raw/` | Every message, tool call and result | No |

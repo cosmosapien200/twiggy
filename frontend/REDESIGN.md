@@ -48,6 +48,8 @@ Genie is the AI assistant: a golden genie, opened from a round button in the cor
 - **Home:** an "Ask Genie" box, with examples that suit the time of day.
 - **Page layouts:** use the `roomy:` variant instead of `lg:` inside a page. It measures the page itself, so it also counts the panel.
 
-- **Voice:** the send button is a microphone while the box is empty. While it listens, the box shows "Listening…", the seconds, and buttons to cancel and send. Genie then answers aloud, and "Stop speaking" shows meanwhile. Browsers without a microphone never see the button.
+- **Voice:** the send button is a microphone while the box is empty. One tap starts a conversation: the box says whose turn it is ("Listening…", "Genie is thinking…", "Talk to interrupt Genie"), with an "End" button, until the user ends it or is silent for 30 seconds. Genie answers aloud, and "Stop speaking" shows meanwhile. If the browser can't run the models, it is tap to talk: "Listening…", the seconds, and buttons to cancel and send. Browsers without a microphone never see the button.
+  - `fillers.ts` picks what Genie says while the user waits, and `use-speaker.ts` plays it: one at most for each spoken message, and never over his reply.
+  - `turn.worker.ts` runs the models, `turn-finder.ts` decides when a turn starts and ends, `mel.ts` prepares the sound for Smart Turn, and `use-conversation.ts` connects them to the microphone. The models and their licences are in `src/assets/voice`.
 
 Still to come: what Genie remembers.

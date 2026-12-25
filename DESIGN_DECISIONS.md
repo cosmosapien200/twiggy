@@ -416,7 +416,7 @@ Major decisions for Twiggy, and why we made them. Newest entries go at the botto
 **Trade-offs:** An unclear request takes one more message. Gemma, which we use for development, sometimes asks about clear ones too.
 
 ### 41. Tap to talk, with Sarvam's speech
-**Date:** 2026-12-25. Adds detail to decision 24.
+**Date:** 2026-12-25. Adds detail to decision 24. Now the fallback for [decision 44](#44-talking-hands-free-with-smart-turn).
 
 **Decision:** A microphone button in Genie's chat records up to 28 seconds. Sarvam's Saaras v4 turns it into text, which is sent as an ordinary message. Genie's reply is then spoken with Bulbul v4 Flash, in English, Hindi or Tamil. Typed messages get silent replies. Bills are spoken by our code, from the real bill.
 
@@ -450,6 +450,35 @@ At first it also answered Tamil and English in Hindi. That was our fault: a note
 With typed messages it passed 39 of the contest's 40, against 40. It also ignored a delivery address the user gave, without saying so. Only 9 of our own cases ran, because the test stopped at its ₹5 limit.
 
 **Trade-offs:** With short spoken orders, the Conversations version was twice as fast (0.5 s against 1.1 s). In longer typed ones it wasn't (1.6 s for both). The prices are the same. Our instructions were written for a model that thinks, so it might do better with its own. It takes 32,000 tokens, which most requests fit, but our largest was about 65,000.
+
+### 44. Talking hands-free, with Smart Turn
+**Date:** 2026-12-25. Builds on decisions 29 and 41.
+
+**Decision:** One tap on the microphone starts a conversation. Two small open-source models run in the browser: Silero hears whether someone is speaking, and Smart Turn v3.2 judges from the sound whether they have finished. Each finished turn is written down by Sarvam and sent. Speaking interrupts Genie. If the models can't run, the microphone button works as tap to talk.
+
+**Why:**
+- **In the browser, not on our server as first planned:** Silero has to run there anyway. It saves a trip over the network at every pause, needs no memory on the backend, and only finished turns leave the device.
+- **Mistakes are cheap:** Smart Turn got 15 of 18 finished and 15 of 18 unfinished test sentences right, spoken by a computer. If it stops too early, whatever the user adds while the text is being written joins the same message. If it waits, 1.5 seconds of silence ends the turn.
+- **One model for Tamil too:** Smart Turn doesn't list Tamil, but did as well on our clips as a version trained on Tamil calls.
+- **Deaf while Genie thinks:** a "yes" said then could order a bill that the user hasn't seen.
+- **The yes needs three words (decision 29),** so the spoken bill says what to say, such as "हाँ, order कर दो".
+
+**Trade-offs:** The first use downloads about 15 MB. What the user says while Genie thinks is lost. On a loudspeaker, Genie's own voice could interrupt him if the browser doesn't remove the echo, so it takes louder and longer speech to interrupt. The microphone turns off after 30 seconds of silence, when the panel closes and when the page is hidden.
+
+### 45. Short spoken fillers, and goodbyes
+**Date:** 2026-12-25. Adds to decision 44.
+
+**Decision:**
+- **Fillers:** after a spoken message, Genie may say one short recorded clip while the user waits, such as "देखता हूँ…". The tool he starts to use picks it: searching or reading a menu, or changing the cart and making a bill. After a second without either, he says "Hmm…".
+- **Goodbyes:** Genie has a tool that ends a hands-free conversation. The microphone turns off once he has said goodbye.
+
+**Why:**
+- **Silence:** a full order took 3.6 to 6.1 seconds to answer, and the user heard nothing. Now the first sound comes after about 2 seconds.
+- **By the tool's name, not the words:** as in decision 29. The model also decides what counts as a goodbye.
+- **Recorded once:** 27 clips in three languages, 188 KB, in the same voice. They play at once and cost nothing to use.
+- **No promises:** a filler never says "placing your order", because the guard may refuse it.
+
+**Trade-offs:** With only one filler for each message, a long search still has a few silent seconds after it. A reply that is ready while a filler plays waits for it, at most 0.9 seconds. While a filler plays, the user must talk for 1.2 seconds to interrupt, or its echo could count as them. While Genie is still thinking, only the Stop button interrupts him. A new voice needs new clips (`backend/evals/fillers.py`).
 
 ## Suggested alternatives
 

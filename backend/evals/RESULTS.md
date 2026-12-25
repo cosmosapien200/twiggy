@@ -177,6 +177,8 @@ An earlier test, before this eval existed, found that the model placed an order 
 | [25 Dec, 055851](results/2026-12-25-055851.md) | Three on Sarvam 105B, with examples only in the spoken language | 3 of 3 | 1 |
 | [25 Dec, 055852](results/2026-12-25-055852.md) | All ten on Conversations again, with the same changes | 6 of 10 | 1 |
 | [25 Dec, 060036](results/2026-12-25-060036.md) | The contest's 40 and 9 of our own on Conversations, typed. Stopped at a ₹5 limit, with 34 left | 46 of 49 | 4 |
+| [25 Dec, 064023](results/2026-12-25-064023.md) | Four hands-free conversations on Sarvam 105B, one in Tamil | 4 of 4 | 1 |
+| [25 Dec, 065418](results/2026-12-25-065418.md) | Saying goodbye hands-free on Sarvam 105B, and two that aren't goodbyes | 5 of 5 | 1 |
 
 **Voice:** [our speech check](README.md#speech) found that Sarvam's speech to text heard all 14 test lines correctly.
 

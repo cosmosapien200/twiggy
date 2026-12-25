@@ -156,7 +156,7 @@ def describe_message(
         notes.append(f"The user has this restaurant's menu open: {restaurant}.")
     elif page:
         notes.append(f"The user is on the {page} page.")
-    if input_type == InputType.TAP:
+    if input_type in (InputType.TAP, InputType.HANDS_FREE):
         notes.append(
             "They spoke this message, so a word may have been misheard: ask if one that matters "
             "makes no sense. The app reads your reply aloud, so keep it short. "
@@ -164,9 +164,10 @@ def describe_message(
         )
     if input_type == InputType.HANDS_FREE:
         notes.append(
-            "They are talking hands-free and may not be looking at the screen. When you ask for "
-            'their yes, ask them to say "Yes, place the order". '
-            "Be extra careful about the order details."
+            "They are talking hands-free and may not be looking at the screen, so name the dishes "
+            'you offer. When you ask for their yes, ask them to say "Yes, place the order", in '
+            "their language. Be extra careful about the order details. When they say "
+            "goodbye or that they need nothing more, call end_conversation."
         )
     # Also in the instructions, but Sarvam often guesses unless it is said here too.
     notes.append(

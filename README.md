@@ -23,7 +23,7 @@ Food delivery that AI assistants can order from. Built for India AI Open 2026, o
 | G3 Live order tracking in the chat | Done |
 | Hinglish | Done, for typed chat. Of [20 test conversations](backend/evals/RESULTS.md), Genie passed 18 on Sarvam and all 20 on Gemma |
 | Suggestions by time of day | Partly: the example requests Genie offers change with the time of day |
-| Voice | Done: tap the microphone, and Genie answers aloud. In English, Hindi, Tamil or a mix |
+| Voice | Done: tap the microphone once and talk. Genie notices when you have finished, answers aloud, can be interrupted, and hangs up when you say goodbye. In English, Hindi, Tamil or a mix |
 | Group orders, suggestions by weather | Not built |
 
 ## Run it

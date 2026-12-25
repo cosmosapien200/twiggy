@@ -16,6 +16,7 @@ _RUNNING = {
     "cancel_order": "Cancelling your order",
     "show_options": "Picking the best options",
     "note_diet_or_allergy": "Noting what you can't have",
+    "end_conversation": "Saying goodbye",
 }
 _FAILED = {
     "search_restaurants": "Couldn't search for that",
@@ -85,6 +86,8 @@ def done_label(tool: str, args: Mapping[str, Any], result: Mapping[str, Any]) ->
             return f"Picked {_count(len(result['shown']), 'option', 'options')}"
         case "note_diet_or_allergy":
             return "Noted what you can't have"
+        case "end_conversation":
+            return "Said goodbye"
         case _:
             return "Done"
 

@@ -134,6 +134,8 @@ def _describe(item: dict) -> str:
             return f"[Noted: {', '.join(rules)}]"
         case "order":
             return f"[Order from {item['restaurant']}, ₹{item['total']:g}]"
+        case "goodbye":
+            return "[Ends the conversation]"
     return ""
 
 

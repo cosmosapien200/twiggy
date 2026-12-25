@@ -907,6 +907,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * GoodbyeEvent
+         * @description The user is done talking. Turn the microphone off when the reply has been spoken.
+         */
+        GoodbyeEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "goodbye";
+        };
         /** GuestInput */
         GuestInput: {
             profile: components["schemas"]["ProfileInput"];
@@ -1295,6 +1306,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Name
+             * @description The tool. Older chats don't have it
+             */
+            name?: string | null;
             /** Label */
             label: string;
             /**
@@ -1307,7 +1323,7 @@ export interface components {
         TranscriptOutput: {
             /**
              * Text
-             * @description What was said. Send it as a message with input_type tap
+             * @description What was said. Send it as a message with input_type tap or hands_free
              */
             text: string;
         };

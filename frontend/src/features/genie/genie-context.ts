@@ -1,5 +1,6 @@
 import { createContext, use } from 'react'
 import type { MessageInput } from '@/api/types'
+import type { Conversation } from './use-conversation'
 
 export type GenieTab = 'chat' | 'order'
 
@@ -18,10 +19,15 @@ export interface Genie {
   thinking: boolean
   /** Too many people are chatting, so the model is waiting for its turn. */
   busy: boolean
-  /** Genie answers aloud if the message was spoken, which is "tap". */
+  /** Genie answers aloud if the message was spoken, which is "tap" or "hands_free". */
   send(text: string, how?: MessageInput['input_type']): void
   stop(): void
   startNewChat(): Promise<void>
+  /** The microphone stays on, and Genie notices by himself when the user has finished. */
+  conversation: Conversation
+  /** Call this during a tap. Throws if the microphone or this browser can't be used. */
+  startConversation(): Promise<void>
+  endConversation(): void
   speaking: boolean
   /** Call this during a tap, before Genie has something to say. */
   unlockVoice(): void

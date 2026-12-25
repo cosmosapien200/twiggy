@@ -1,8 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { vi } from 'vitest'
 import type { Chat } from '@/api/types'
+import { Fillers } from '@/features/genie/fillers'
+import type { FromWorker } from '@/features/genie/turn.worker'
 import { openApp } from './app'
 
 const LISTEN = 'POST /genie/transcripts'
@@ -37,6 +39,8 @@ class FakeRecorder {
 
 /** Every part of the sound chain. It plays until it is stopped. */
 class FakeSound {
+  static played: FakeSound[] = []
+  buffer?: { name: string }
   onended?: () => void
   value = 0
   frequency = this
@@ -53,21 +57,27 @@ class FakeSound {
   createDelay = () => new FakeSound()
   createBufferSource = () => new FakeSound()
   connect = (next: FakeSound) => next
-  decodeAudioData = async () => ({})
+  /** A clip that isn't in the script answers with its own address, so that names it. */
+  decodeAudioData = async (bytes: ArrayBuffer) => ({ name: new TextDecoder().decode(bytes) })
+  createMediaStreamSource = () => new FakeSound()
+  audioWorklet = { addModule: async () => {} }
   resume = async () => {}
   close = async () => {}
-  start() {}
-  stop() { this.onended?.() }
+  start() { FakeSound.played.push(this) }
+  stopped = false
+  stop() { this.stopped = true; this.onended?.() }
 }
 
 beforeEach(() => {
   track.stop.mockClear()
+  FakeSound.played = []
   askForMicrophone.mockReset().mockResolvedValue({ getTracks: () => [track] })
   vi.stubGlobal('MediaRecorder', FakeRecorder)
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: askForMicrophone } })
   vi.stubGlobal('AudioContext', FakeSound)
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   Reflect.deleteProperty(navigator, 'mediaDevices')
 })
@@ -137,4 +147,210 @@ test('there is no microphone button where the browser has no microphone', async 
   await openPanel()
   expect(await button('Send')).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Talk to Genie' })).toBeNull()
+})
+
+/** What was played, such as "searching-hi" or "reply". */
+const heard = () => FakeSound.played.map(({ buffer }) => /(\w+-\w\w)-\d\.mp3/.exec(buffer!.name)?.[1] ?? 'reply')
+const finish = (index: number) => act(async () => FakeSound.played[index].onended?.())
+const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+const using = (name: string) => ({ type: 'tool', id: name, name, label: name, state: 'running' })
+const speakTo = async (more = {}) => {
+  const app = await openPanel(more)
+  await userEvent.click(await button('Talk to Genie'))
+  await pause(20) // the clips load
+  await userEvent.click(await button('Send what I said'))
+  return app
+}
+
+describe('fillers', () => {
+  test.each([
+    ['search_restaurants', 'कुछ spicy दिखाओ', 'searching-hi'],
+    ['get_menu', 'menu காட்டுங்க', 'searching-ta'],
+    ['search_restaurants', 'Something spicy', 'searching-en'],
+    ['add_to_cart', '2 dosa चाहिए', 'preparing-hi'],
+    ['update_cart_item', '3 ஆக்குங்க', 'preparing-ta'],
+    ['preview_order', 'Show me the bill', 'preparing-en'],
+  ])('%s, asked with "%s", is %s', async (tool, text, clip) => {
+    await speakTo({
+      [LISTEN]: () => ({ body: { text } }),
+      [SEND]: () => ({ events: [using(tool), using('get_menu')], hang: true }),
+    })
+    await waitFor(() => expect(heard()).toEqual([clip]))
+    await pause(1100)
+    expect(heard()).toEqual([clip]) // only one for each message
+    await userEvent.click(await button('Stop'))
+    await waitFor(() => expect(FakeSound.played[0].stopped).toBe(true))
+  })
+
+  test.each([
+    ['हाँ', 'thinking-hi'], ['ஆமா', 'thinking-ta'], ['Yes', 'thinking-en'],
+  ])('after a second without a step or an answer to "%s", it is %s', async (text, clip) => {
+    await speakTo({
+      [LISTEN]: () => ({ body: { text } }),
+      [SEND]: () => ({ events: [{ type: 'thinking', busy: false }, using('set_budget')], hang: true }),
+    })
+    await pause(800)
+    expect(heard()).toEqual([])
+    await pause(300)
+    expect(heard()).toEqual([clip])
+  })
+
+  test('a quick reply has none', async () => {
+    await speakTo()
+    await waitFor(() => expect(heard()).toEqual(['reply']))
+    await pause(1100)
+    expect(heard()).toEqual(['reply'])
+  })
+
+  test('a typed message has none, even in the middle of voice', async () => {
+    const { sent } = await speakTo()
+    await waitFor(() => expect(heard()).toEqual(['reply']))
+    await finish(0)
+    await userEvent.type(await screen.findByLabelText('Message Genie'), 'dosa{Enter}')
+    await waitFor(() => expect(sent(SEND)).toHaveLength(2))
+    await pause(1100)
+    expect(heard()).toEqual(['reply'])
+  })
+
+  test('the reply waits for it to end', async () => {
+    const { sent } = await speakTo({
+      [SEND]: () => ({ events: [using('search_restaurants'), { type: 'text', text: 'ठीक है' }, { type: 'done' }] }),
+    })
+    await waitFor(() => expect(sent(SPEAK)).toHaveLength(1))
+    await pause(50)
+    expect(heard()).toEqual(['searching-hi'])
+    await finish(0)
+    await waitFor(() => expect(heard()).toEqual(['searching-hi', 'reply']))
+  })
+
+  test('closing the panel stops it, and the reply', async () => {
+    await speakTo({ [SEND]: () => ({ events: [using('search_restaurants'), { type: 'done' }] }) })
+    await waitFor(() => expect(heard()).toEqual(['searching-hi']))
+    await userEvent.click(await button('Close Genie'))
+    expect(FakeSound.played[0].stopped).toBe(true)
+    await pause(50)
+    expect(heard()).toHaveLength(1)
+  })
+
+  test('the same clip never comes twice in a row', async () => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(url))
+    const fillers = new Fillers()
+    fillers.load(new FakeSound() as unknown as BaseAudioContext)
+    await pause(20)
+    const names = Array.from({ length: 30 }, () => fillers.pick('thinking', 'ta')!.name)
+    expect(new Set(names).size).toBe(3)
+    expect(names.some((name, i) => name === names[i - 1])).toBe(false)
+  })
+})
+
+describe('hands-free', () => {
+  /** Stands in for the models. The test says what they heard. */
+  class FakeWorker {
+    static last: FakeWorker
+    static works = true
+    told: unknown[] = []
+    terminate = vi.fn()
+    onmessage?: (event: { data: FromWorker }) => void
+    constructor() {
+      FakeWorker.last = this
+      setTimeout(() => this.onmessage?.({ data: { type: FakeWorker.works ? 'ready' : 'failed' } }))
+    }
+    postMessage(message: unknown) { this.told.push(message) }
+    hear(type: 'start' | 'end') {
+      act(() => this.onmessage?.({ data: type === 'end' ? { type, sound: new Float32Array(1600) } : { type } }))
+    }
+  }
+  beforeEach(() => {
+    FakeWorker.works = true
+    vi.stubGlobal('Worker', FakeWorker)
+    vi.stubGlobal('AudioWorkletNode', class extends FakeSound { port = {} })
+  })
+  const talk = async (more = {}) => {
+    const app = await openPanel(more)
+    await userEvent.click(await button('Talk to Genie'))
+    return app
+  }
+
+  test('one tap starts a conversation, and speaking interrupts Genie', async () => {
+    const { sent, panel } = await talk()
+    await panel.findByText('Listening…')
+    const { last: models } = FakeWorker
+    models.hear('start')
+    expect(await panel.findByText('Go on, I’m listening…')).toBeInTheDocument()
+    models.hear('end')
+    expect(await panel.findByText('मुझे 2 dosa चाहिए')).toBeInTheDocument()
+    expect(sent(LISTEN)).toEqual([{ file: 'audio/wav' }])
+    expect(sent(SEND)).toEqual([{ text: 'मुझे 2 dosa चाहिए', input_type: 'hands_free', page: 'home' }])
+
+    expect(await panel.findByText('Talk to interrupt Genie')).toBeInTheDocument()
+    expect(sent(SPEAK)).toHaveLength(1)
+    expect(models.told).toEqual(expect.arrayContaining(['forget', { hearing: 'guard' }]))
+    models.hear('start')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop speaking' })).toBeNull())
+    models.hear('end')
+    await waitFor(() => expect(sent(SEND)).toHaveLength(2))
+
+    await userEvent.click(await button('End'))
+    expect(track.stop).toHaveBeenCalledOnce()
+    expect(models.terminate).toHaveBeenCalledOnce()
+    expect(await screen.findByLabelText('Message Genie')).toBeInTheDocument()
+  })
+
+  test('a noise is ignored, and closing the panel turns the microphone off', async () => {
+    vi.spyOn(toast, 'error')
+    const { sent, panel } = await talk({ [LISTEN]: () => ({ status: 422, body: { detail: "Genie didn't hear anything." } }) })
+    await panel.findByText('Listening…')
+    FakeWorker.last.hear('start')
+    FakeWorker.last.hear('end')
+    await waitFor(() => expect(FakeWorker.last.told).toContain('forget'))
+    expect(await panel.findByText('Listening…')).toBeInTheDocument()
+    expect(sent(SEND)).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+    await userEvent.click(await button('Close Genie'))
+    expect(track.stop).toHaveBeenCalledOnce()
+  })
+
+  test('talking over a filler stops it', async () => {
+    const { panel } = await talk({ [SEND]: () => ({ events: [using('search_restaurants'), { type: 'done' }] }) })
+    await panel.findByText('Listening…')
+    await pause(20)
+    FakeWorker.last.hear('end')
+    await waitFor(() => expect(heard()).toEqual(['searching-hi']))
+    await waitFor(() => expect(FakeWorker.last.told).toContainEqual({ hearing: 'filler' }))
+    FakeWorker.last.hear('start')
+    expect(FakeSound.played[0].stopped).toBe(true)
+    await pause(50)
+    expect(heard()).toHaveLength(1)
+  })
+
+  test('Genie can end it, once he has said goodbye', async () => {
+    const { panel } = await talk({
+      [SEND]: () => ({ events: [using('end_conversation'), { type: 'goodbye' }, { type: 'text', text: 'फिर मिलेंगे' }, { type: 'done' }] }),
+    })
+    await panel.findByText('Listening…')
+    FakeWorker.last.hear('end')
+    await waitFor(() => expect(heard()).toEqual(['reply']))
+    expect(track.stop).not.toHaveBeenCalled()
+    await finish(0)
+    expect(await screen.findByLabelText('Message Genie')).toBeInTheDocument()
+    expect(track.stop).toHaveBeenCalledOnce()
+  })
+
+  test('interrupting the goodbye keeps the conversation going', async () => {
+    const { panel } = await talk({ [SEND]: () => ({ events: [{ type: 'goodbye' }, { type: 'text', text: 'Bye' }, { type: 'done' }] }) })
+    await panel.findByText('Listening…')
+    FakeWorker.last.hear('end')
+    await waitFor(() => expect(heard()).toEqual(['reply']))
+    FakeWorker.last.hear('start')
+    await pause(50)
+    expect(track.stop).not.toHaveBeenCalled()
+    expect(await panel.findByText('Go on, I’m listening…')).toBeInTheDocument()
+  })
+
+  test('if the models do not work, a button ends the recording instead', async () => {
+    FakeWorker.works = false
+    await talk()
+    await userEvent.click(await button('Send what I said'))
+    expect(await screen.findByText('मुझे 2 dosa चाहिए')).toBeInTheDocument()
+  })
 })

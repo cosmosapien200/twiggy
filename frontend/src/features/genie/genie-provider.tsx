@@ -7,6 +7,7 @@ import type { Chat, ChatItem, MessageInput, Order, StreamEvent } from '@/api/typ
 import { useWide } from '@/lib/use-wide'
 import { addEvent, describePage, endTools, newMessage } from './chat'
 import { GenieContext, type Genie, type GenieTab } from './genie-context'
+import { useConversation } from './use-conversation'
 import { useSpeaker } from './use-speaker'
 
 const { queryKey } = chatQuery
@@ -34,16 +35,18 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const wide = useWide()
   const { pathname } = useLocation()
-  const latest = useRef({ pathname, wide })
-  useEffect(() => { latest.current = { pathname, wide } })
+  const latest = useRef({ pathname, wide, conversing: false, endConversation: () => {} })
+  const leaving = useRef(false) // Genie is saying goodbye
   const reply = useRef<AbortController | null>(null)
   useEffect(() => () => reply.current?.abort(), [])
-  const { speaking, speak, hush, unlock } = useSpeaker()
+  const { speaking, filling, speak, hush, unlock, fillSilence, step } = useSpeaker()
 
   const handle = useCallback((messageId: string, event: StreamEvent) => {
     updateItems(messageId, (items) => addEvent(items, event))
     setThinking(event.type !== 'text') // also during a step, or Genie would flicker in and out
     setBusy(event.type === 'thinking' && event.busy)
+    if (event.type === 'tool' && event.state === 'running' && event.name) step(event.name)
+    if (event.type === 'goodbye') leaving.current = true
     if (event.type === 'cart') void refreshCarts().catch(() => {})
     if (event.type === 'order') {
       void queryClient.invalidateQueries({ queryKey: ordersQuery.queryKey })
@@ -58,7 +61,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         },
       }))
     }
-  }, [])
+  }, [step])
 
   const send = useCallback(async (text: string, how: MessageInput['input_type'] = 'typed') => {
     if (reply.current) return
@@ -66,6 +69,8 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController()
     const { signal } = controller
     reply.current = controller
+    leaving.current = false
+    if (how !== 'typed') fillSilence(text, { microphone: latest.current.conversing })
     setReplying(true)
     setThinking(true)
     const message = newMessage(text, how)
@@ -89,8 +94,14 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           await wait(500)
         }
       }
-      if (how === 'tap') void speak(chat.id)
+      const { conversing } = latest.current
+      if (how === 'tap' || (how === 'hands_free' && conversing)) {
+        void speak(chat.id, { microphone: conversing }).then((finished) => {
+          if (finished && leaving.current) latest.current.endConversation()
+        })
+      }
     } catch (error) {
+      hush()
       updateItems(message.id, (items) => [
         ...endTools(items),
         signal.aborted ? { type: 'stopped' } : { type: 'error', message: messageOf(error) },
@@ -103,7 +114,15 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       setThinking(false)
       setBusy(false)
     }
-  }, [handle, hush, speak])
+  }, [handle, hush, speak, fillSilence])
+
+  const { state: conversation, start: startConversation, end: endConversation } = useConversation({
+    // Deaf while he thinks: a yes said now would be for a bill that the user hasn't seen.
+    hearing: replying ? 'deaf' : filling ? 'filler' : speaking ? 'guard' : 'listen',
+    onStart: hush,
+    onHeard: (text) => void send(text, 'hands_free'),
+  })
+  useEffect(() => { latest.current = { pathname, wide, conversing: conversation !== 'off', endConversation } })
 
   const actions = useMemo(() => ({
     show: (message?: string) => {
@@ -113,11 +132,17 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         void send(message)
       }
     },
-    hide: () => { hush(); setOpen(false) },
-    leave: () => { if (!latest.current.wide) setOpen(false) },
+    hide: () => { endConversation(); hush(); setOpen(false) },
+    leave: () => {
+      if (latest.current.wide) return
+      endConversation() // the microphone is never on without showing it
+      setOpen(false)
+    },
     setTab,
     send: (text: string, how?: MessageInput['input_type']) => void send(text, how),
-    stop: () => reply.current?.abort(),
+    stop: () => { hush(); reply.current?.abort() },
+    startConversation,
+    endConversation: () => { endConversation(); hush() },
     unlockVoice: unlock,
     hush,
     startNewChat: async () => {
@@ -150,11 +175,11 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       }
       void refreshCarts().catch(() => {})
     },
-  }), [send, unlock, hush])
+  }), [send, unlock, hush, startConversation, endConversation])
 
   const genie = useMemo<Genie>(
-    () => ({ open, tab, replying, thinking, busy, speaking, ...actions }),
-    [open, tab, replying, thinking, busy, speaking, actions],
+    () => ({ open, tab, replying, thinking, busy, speaking, conversation, ...actions }),
+    [open, tab, replying, thinking, busy, speaking, conversation, actions],
   )
   return <GenieContext value={genie}>{children}</GenieContext>
 }
