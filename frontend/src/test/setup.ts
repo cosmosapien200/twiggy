@@ -6,3 +6,6 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 }
+
+// Nor anything to draw on. Genie's smoke is only for show.
+HTMLCanvasElement.prototype.getContext = () => null

@@ -29,6 +29,8 @@ export interface Genie {
   startConversation(): Promise<void>
   endConversation(): void
   speaking: boolean
+  /** How loud the user or Genie is right now, from 0 to 1. For animations, so it isn't state. */
+  loudness(): number
   /** Call this during a tap, before Genie has something to say. */
   unlockVoice(): void
   /** Stop Genie's voice. */

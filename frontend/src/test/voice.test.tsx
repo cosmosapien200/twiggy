@@ -51,6 +51,7 @@ class FakeSound {
   release = this
   delayTime = this
   playbackRate = this
+  createAnalyser = () => new FakeSound()
   createBiquadFilter = () => new FakeSound()
   createGain = () => new FakeSound()
   createDynamicsCompressor = () => new FakeSound()
@@ -294,6 +295,41 @@ describe('hands-free', () => {
     expect(track.stop).toHaveBeenCalledOnce()
     expect(models.terminate).toHaveBeenCalledOnce()
     expect(await screen.findByLabelText('Message Genie')).toBeInTheDocument()
+  })
+
+  test('Genie listens, thinks, approves an order and listens again', async () => {
+    const mood = () => document.querySelector<HTMLElement>('[data-mood]')!.dataset.mood
+    const order = { type: 'order', order_id: 'o1', restaurant: 'Lotus House', total: 119 }
+    let events: unknown[] = [using('place_order')]
+    let hang = true
+    const { panel } = await talk({ [SEND]: () => ({ events, hang }) })
+    await panel.findByText('Listening…')
+    expect(mood()).toBe('listens')
+    FakeWorker.last.hear('end')
+    await panel.findByText('Genie is thinking…')
+    expect(mood()).toBe('thinks')
+    await userEvent.click(await button('Stop'))
+
+    events = [{ ...using('place_order'), state: 'done' }, order, { type: 'done' }]
+    hang = false
+    FakeWorker.last.hear('end')
+    await waitFor(() => expect(mood()).toBe('approves'))
+    await waitFor(() => expect(heard()).toContain('reply'))
+    await finish(heard().indexOf('reply'))
+    await waitFor(() => expect(mood()).toBe('listens'))
+    const card = () => panel.getByRole('region', { name: 'Order from Lotus House' }).querySelector('img[src*=approves]')
+    expect(card()).toBeNull() // one Genie at a time
+    await userEvent.click(await button('End'))
+    expect(card()).not.toBeNull()
+  })
+
+  test('only a new order gets a thumbs up, not one that is looked up', async () => {
+    const { panel } = await openPanel({
+      [SEND]: () => ({ events: [{ ...using('track_order'), state: 'done' }, { type: 'order', order_id: 'o1', restaurant: 'Lotus House', total: 119 }, { type: 'done' }] }),
+    })
+    await userEvent.type(await screen.findByLabelText('Message Genie'), 'where is it?{Enter}')
+    const card = await panel.findByRole('region', { name: 'Order from Lotus House' })
+    expect(card.querySelector('img[src*=approves]')).toBeNull()
   })
 
   test('a noise is ignored, and closing the panel turns the microphone off', async () => {

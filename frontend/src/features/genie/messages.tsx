@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { cn } from 'cn'
 import { Check, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { chatQuery } from '@/api/queries'
@@ -7,7 +8,7 @@ import happy from '@/assets/genie-happy.webp'
 import { ErrorState, Notice } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { BillCard, OptionsCard, OrderCard, QuestionCard, RuleCard } from './cards'
-import { ideasAt } from './chat'
+import { ideasAt, isNew } from './chat'
 import { useGenie } from './genie-context'
 import { MovingGenie } from './moving-genie'
 
@@ -15,10 +16,10 @@ const NEAR_END = 120 // pixels
 
 export function Messages() {
   const { data: chat, error, isPending, refetch } = useQuery(chatQuery)
-  const { replying, thinking, busy } = useGenie()
+  const { replying, thinking, busy, conversation } = useGenie()
   const list = useRef<HTMLDivElement>(null)
   const following = useRef(true)
-  const lastTop = useRef(0)
+  const last = useRef({ top: 0, size: '' })
   const messages = chat?.messages ?? []
 
   // Follow the reply, unless the user has scrolled up to read something.
@@ -44,10 +45,12 @@ export function Messages() {
       ref={list}
       onScroll={({ currentTarget: box }) => {
         // The reply can also grow past the end by itself, so only going up means "let me read".
-        const wentUp = box.scrollTop < lastTop.current
+        // Turning a phone moves it too, but then the sizes have changed.
+        const size = `${box.clientWidth} ${box.clientHeight}`
+        const wentUp = box.scrollTop < last.current.top && size === last.current.size
         const nearEnd = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END
         following.current = nearEnd || (following.current && !wentUp)
-        lastTop.current = box.scrollTop
+        last.current = { top: box.scrollTop, size }
       }}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]"
     >
@@ -62,7 +65,8 @@ export function Messages() {
           <Exchange key={message.id} chat={chat} message={message} isLast={index === messages.length - 1} />
         ))}
       </div>
-      {(thinking || chat?.is_replying) && (
+      {/* In a spoken conversation, he thinks beside the microphone instead. */}
+      {(thinking || chat?.is_replying) && conversation === 'off' && (
         <p role="status" className="mt-3 flex items-center gap-2 text-muted-foreground">
           <MovingGenie art="thinks" className="h-20 w-auto" />
           {busy ? 'Lots of orders right now, one moment…' : 'Thinking…'}
@@ -95,7 +99,7 @@ function Welcome() {
 function Exchange({ chat, message, isLast }: { chat: Chat; message: ChatMessage; isLast: boolean }) {
   const { replying } = useGenie()
   return (
-    <div className="space-y-3">
+    <div className={cn('space-y-3', isNew(message) && '*:animate-in *:duration-300 *:fade-in-0 *:slide-in-from-bottom-2')}>
       {message.input_type !== 'button' && (
         <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-turmeric px-4 py-2 whitespace-pre-wrap">
           <span className="sr-only">You said: </span>{message.text}
@@ -125,7 +129,7 @@ function Item({ chat, message, item, canAnswer }: { chat: Chat; message: ChatMes
     case 'question': return <QuestionCard item={item} canAnswer={canAnswer} />
     case 'bill': return <BillCard chat={chat} item={item} />
     case 'rule': return <RuleCard chat={chat} item={item} />
-    case 'order': return <OrderCard chat={chat} item={item} />
+    case 'order': return <OrderCard chat={chat} message={message} item={item} />
     case 'stopped': return <p className="text-muted-foreground">You stopped this reply.</p>
     case 'error': return (
       <Notice tone="danger" live>

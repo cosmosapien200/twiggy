@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { ApiError, messageOf, requestBlob } from '@/api/client'
 import { Fillers, fillerFor, findLanguage, type Filler, type Language } from './fillers'
 import { makeGenieVoice } from './genie-voice'
+import { loudnessOf } from './loudness'
 
 const SILENCE_MS = 1000 // before Genie says that he is thinking
 
@@ -22,6 +23,7 @@ export function useSpeaker() {
   const [speaking, setSpeaking] = useState(false)
   const [filling, setFilling] = useState(false)
   const output = useRef<AudioContext | null>(null)
+  const meter = useRef<AnalyserNode | null>(null) // all of his voice goes through it
   const voice = useRef<AudioBufferSourceNode | null>(null)
   const loading = useRef<AbortController | null>(null)
   const [fillers] = useState(() => new Fillers())
@@ -51,7 +53,12 @@ export function useSpeaker() {
 
   /** Browsers only let a page make a sound later if it asked during a tap. */
   const unlock = useCallback(() => {
-    output.current ??= new AudioContext()
+    if (!output.current) {
+      output.current = new AudioContext()
+      meter.current = output.current.createAnalyser()
+      meter.current.fftSize = 1024
+      meter.current.connect(output.current.destination)
+    }
     void output.current.resume()
     fillers.load(output.current)
   }, [fillers])
@@ -65,7 +72,7 @@ export function useSpeaker() {
     const clip = fillers.pick(kind, language)
     if (!clip) return
     if (!microphone) setSession('playback')
-    const words = makeGenieVoice(context, clip.sound)
+    const words = makeGenieVoice(context, clip.sound, meter.current!)
     const over = new Promise<void>((resolve) => { words.onended = () => resolve() }).then(() => {
       filler.current = null
       setFilling(false)
@@ -108,7 +115,7 @@ export function useSpeaker() {
       await filler.current?.over
       if (signal.aborted) return false
       if (!microphone) setSession('playback')
-      const words = makeGenieVoice(context, sound)
+      const words = makeGenieVoice(context, sound, meter.current!)
       voice.current = words
       await new Promise((resolve) => {
         words.onended = resolve
@@ -123,8 +130,16 @@ export function useSpeaker() {
     return true
   }, [hush, endSilence])
 
+  /** Of his voice, right now. */
+  const loudness = useCallback(() => {
+    if (!meter.current) return 0
+    const samples = new Float32Array(meter.current.fftSize)
+    meter.current.getFloatTimeDomainData(samples)
+    return loudnessOf(samples)
+  }, [])
+
   return useMemo(
-    () => ({ speaking, filling, unlock, fillSilence, step, speak, hush }),
-    [speaking, filling, unlock, fillSilence, step, speak, hush],
+    () => ({ speaking, filling, unlock, fillSilence, step, speak, hush, loudness }),
+    [speaking, filling, unlock, fillSilence, step, speak, hush, loudness],
   )
 }

@@ -3,7 +3,7 @@ const LAMP: [seconds: number, volume: number][] = [[0.038, 0.24], [0.074, 0.15],
 const LOUDNESS = 0.8 // louder would crackle
 
 /** Turn a recorded voice into a genie's: deep, with some bass, echoing from inside his lamp. */
-export function makeGenieVoice(context: BaseAudioContext, sound: AudioBuffer) {
+export function makeGenieVoice(context: BaseAudioContext, sound: AudioBuffer, to: AudioNode = context.destination) {
   const filter = (type: BiquadFilterType, frequency: number, gain = 0) => {
     const node = context.createBiquadFilter()
     node.type = type
@@ -39,6 +39,6 @@ export function makeGenieVoice(context: BaseAudioContext, sound: AudioBuffer) {
     wall.delayTime.value = seconds
     even.connect(wall).connect(volume(loud)).connect(out)
   }
-  out.connect(context.destination)
+  out.connect(to)
   return voice
 }
