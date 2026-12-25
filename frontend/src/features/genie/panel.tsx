@@ -1,7 +1,10 @@
 import { cn } from 'cn'
-import { ArrowUp, MessageCirclePlus, Square, X } from 'lucide-react'
+import { ArrowUp, LoaderCircle, MessageCirclePlus, Mic, Square, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
+import { messageOf, request } from '@/api/client'
 import { useCarts } from '@/api/queries'
+import type { Transcript } from '@/api/types'
 import happy from '@/assets/genie-happy.webp'
 import { Button } from '@/components/ui/button'
 import { countItems } from '@/lib/format'
@@ -10,6 +13,7 @@ import { useGenie, type GenieTab } from './genie-context'
 import { Messages } from './messages'
 import { MovingGenie } from './moving-genie'
 import { OrderTab } from './order-tab'
+import { canRecord, useRecorder } from './use-recorder'
 
 /** The way in, from the corner of every page. */
 export function GenieButton() {
@@ -97,37 +101,101 @@ export function GeniePanel() {
 }
 
 function Composer({ busy }: { busy: boolean }) {
-  const { send, stop } = useGenie()
+  const { send, stop, speaking, hush, unlockVoice } = useGenie()
   const [text, setText] = useState('')
+  const [writing, setWriting] = useState(false) // turning a recording into text
   const wide = useWide()
   const field = useRef<HTMLTextAreaElement>(null)
+  const upload = useRef<AbortController | null>(null)
+  useEffect(() => () => upload.current?.abort(), [])
+
+  const recorder = useRecorder(async (recording) => {
+    const controller = new AbortController()
+    upload.current = controller
+    setWriting(true)
+    try {
+      const heard = await request<Transcript>('POST', '/genie/transcripts', { body: recording, signal: controller.signal })
+      if (!controller.signal.aborted) send(heard.text, 'tap')
+    } catch (error) {
+      if (!controller.signal.aborted) toast.error(messageOf(error))
+    } finally {
+      setWriting(false)
+    }
+  })
+  const talking = recorder.state !== 'off'
+  const typing = !talking && !writing
   useEffect(() => {
-    if (wide) field.current?.focus() // on a phone this would open the keyboard over the chat
-  }, [wide])
+    if (wide && typing) field.current?.focus() // on a phone this would open the keyboard over the chat
+  }, [wide, typing])
+
   const submit = (event?: FormEvent) => {
     event?.preventDefault()
     if (busy || !text.trim()) return
     send(text.trim())
     setText('')
   }
+  const talk = async () => {
+    hush()
+    unlockVoice()
+    try {
+      await recorder.start()
+    } catch (error) {
+      const refused = error instanceof DOMException && error.name === 'NotAllowedError'
+      toast.error(refused
+        ? "Twiggy can't use your microphone. Allow it in your browser's settings, or type instead."
+        : "We couldn't find a microphone that works. You can type instead.")
+    }
+  }
   return (
     <form onSubmit={submit} className="border-t bg-card px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {speaking && (
+        <Button type="button" variant="outline" className="mx-auto mb-2 flex h-10 rounded-full border-input bg-card text-base" onClick={hush}>
+          <VolumeX aria-hidden /> Stop speaking
+        </Button>
+      )}
       <div className="flex items-end gap-2 rounded-3xl border border-input bg-background py-1.5 pr-1.5 pl-4 focus-within:ring-[3px] focus-within:ring-ring/50">
-        <label htmlFor="genie-message" className="sr-only">Message Genie</label>
-        <textarea
-          ref={field} id="genie-message" rows={1} maxLength={2000} value={text} placeholder="What are you craving?"
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter also picks a word while typing in Hindi and other languages.
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
-          }}
-          className="field-sizing-content max-h-32 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted-foreground"
-        />
-        {busy ? (
+        {typing ? (
+          <>
+            <label htmlFor="genie-message" className="sr-only">Message Genie</label>
+            <textarea
+              ref={field} id="genie-message" rows={1} maxLength={2000} value={text} placeholder="What are you craving?"
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter also picks a word while typing in Hindi and other languages.
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
+              }}
+              className="field-sizing-content max-h-32 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted-foreground"
+            />
+          </>
+        ) : (
+          <p className="flex min-h-9 flex-1 items-center gap-2.5">
+            {writing
+              ? <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              : <span className="size-3 rounded-full bg-destructive motion-safe:animate-pulse" aria-hidden />}
+            <span role="status">{writing ? 'Writing what you said…' : recorder.state === 'starting' ? 'Starting the microphone…' : 'Listening…'}</span>
+            {recorder.state === 'recording' && (
+              <span className="text-muted-foreground tabular-nums">0:{String(recorder.seconds).padStart(2, '0')}</span>
+            )}
+          </p>
+        )}
+        {talking && (
+          <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Cancel" onClick={recorder.cancel}>
+            <X className="size-5" aria-hidden />
+          </Button>
+        )}
+        {recorder.state === 'recording' ? (
+          <Button type="button" size="icon" className="rounded-full" aria-label="Send what I said" autoFocus onClick={recorder.finish}>
+            <ArrowUp className="size-5" aria-hidden />
+          </Button>
+        ) : busy ? (
           <Button type="button" size="icon" className="rounded-full bg-foreground text-background hover:bg-foreground/85" aria-label="Stop" onClick={stop}>
             <Square className="size-3.5 fill-current" aria-hidden />
           </Button>
-        ) : (
+        ) : typing && !text.trim() && canRecord() ? (
+          <Button type="button" size="icon" className="rounded-full" aria-label="Talk to Genie" onClick={() => void talk()}>
+            <Mic className="size-5" aria-hidden />
+          </Button>
+        ) : typing && (
           <Button type="submit" size="icon" className="rounded-full" aria-label="Send" disabled={!text.trim()}>
             <ArrowUp className="size-5" aria-hidden />
           </Button>

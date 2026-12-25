@@ -29,6 +29,10 @@ class MessageInput(BaseModel):
     restaurant_id: CatalogId | None = Field(None, description="Whose menu is open")
 
 
+class TranscriptOutput(BaseModel):
+    text: str = Field(description="What was said. Send it as a message with input_type tap")
+
+
 class OrderInput(BaseModel):
     confirmation_id: UUID
 

@@ -2,13 +2,20 @@ from collections.abc import AsyncIterable, AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.sse import EventSourceResponse
 
 from app.auth.dependencies import CurrentToken, CurrentUser
 from app.core.dependencies import Session
-from app.genie import service
-from app.genie.schemas import ChatOutput, ChatRulesOutput, MessageInput, OrderInput, StreamEvent
+from app.genie import service, speech
+from app.genie.schemas import (
+    ChatOutput,
+    ChatRulesOutput,
+    MessageInput,
+    OrderInput,
+    StreamEvent,
+    TranscriptOutput,
+)
 from app.genie.turn import Turn
 from app.orders.schemas import OrderOutput
 from app.safety.types import Allergen, Diet
@@ -50,6 +57,29 @@ async def send_message(turn: Annotated[Turn, Depends(_start_reply)]) -> AsyncIte
     """Send a message, and stream the reply. To stop it, close the connection."""
     async for event in turn.events():
         yield event
+
+
+@router.post("/transcripts")
+async def transcribe(request: Request, user: CurrentUser) -> TranscriptOutput:
+    """Turn a recording into text. The body is the audio itself: WebM, MP4 or Ogg."""
+    audio = bytearray()
+    async for chunk in request.stream():
+        audio += chunk
+        if len(audio) > speech.MAX_AUDIO_BYTES:
+            break  # refused below, without reading the rest
+    text = await speech.transcribe(user.id, bytes(audio), request.headers.get("content-type", ""))
+    return TranscriptOutput(text=text)
+
+
+@router.post(
+    "/chats/{chat_id}/speech",
+    response_class=Response,
+    responses={200: {"content": {"audio/mpeg": {}}}},
+)
+async def speak_reply(chat_id: UUID, user: CurrentUser, session: Session) -> Response:
+    """Genie's latest reply as an MP3, if the user spoke. Call it when the reply is done."""
+    audio = await service.speak_reply(session, user.id, chat_id)
+    return Response(audio, media_type="audio/mpeg")
 
 
 @router.post("/chats/{chat_id}/orders", status_code=status.HTTP_201_CREATED)

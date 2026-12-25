@@ -3,7 +3,20 @@ from collections.abc import Sequence
 from app.cart.schemas import CartOutput
 from app.core.money import show_rupees
 from app.genie.guard import ChatRules
+from app.genie.models import InputType
+from app.genie.speech import find_language
 from app.profile.schemas import ProfileOutput
+
+# Said with each spoken message. An example in another language pulls the answer towards it.
+SPOKEN_IN = {
+    "hi": "They spoke Hindi or Hinglish, so answer in it: Hindi words in Devanagari, and English "
+    "words and dish names in English letters. The tools only know English names: मसाला डोसा is "
+    "Masala Dosa.",
+    "ta": "They spoke Tamil, so answer in Tamil: Tamil words in Tamil script, and English words "
+    "and dish names in English letters. The tools only know English names: மசாலா தோசை is "
+    "Masala Dosa.",
+    None: "They spoke English, so answer in English.",
+}
 
 INSTRUCTIONS = """\
 You are Genie, the ordering assistant inside the Twiggy food delivery app. You help one user find \
@@ -134,7 +147,7 @@ def describe_message(
     text: str,
     page: str | None,
     restaurant: str | None,
-    hands_free: bool,
+    input_type: InputType,
     carts: Sequence[CartOutput] = (),
 ) -> str:
     """The user's message, with what the app knows about the moment they sent it."""
@@ -143,7 +156,13 @@ def describe_message(
         notes.append(f"The user has this restaurant's menu open: {restaurant}.")
     elif page:
         notes.append(f"The user is on the {page} page.")
-    if hands_free:
+    if input_type == InputType.TAP:
+        notes.append(
+            "They spoke this message, so a word may have been misheard: ask if one that matters "
+            "makes no sense. The app reads your reply aloud, so keep it short. "
+            f"{SPOKEN_IN[find_language(text)]}"
+        )
+    if input_type == InputType.HANDS_FREE:
         notes.append(
             "They are talking hands-free and may not be looking at the screen. When you ask for "
             'their yes, ask them to say "Yes, place the order". '

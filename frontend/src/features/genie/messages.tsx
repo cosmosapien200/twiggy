@@ -35,6 +35,7 @@ export function Messages() {
     // Watching the size also covers cards that grow later, when their order loads.
     const observer = new ResizeObserver(follow)
     observer.observe(content.current!)
+    observer.observe(list.current!) // it shrinks when the message box grows
     return () => observer.disconnect()
   }, [])
 

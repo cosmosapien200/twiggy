@@ -7,6 +7,7 @@ import type { Chat, ChatItem, MessageInput, Order, StreamEvent } from '@/api/typ
 import { useWide } from '@/lib/use-wide'
 import { addEvent, describePage, endTools, newMessage } from './chat'
 import { GenieContext, type Genie, type GenieTab } from './genie-context'
+import { useSpeaker } from './use-speaker'
 
 const { queryKey } = chatQuery
 const STOPPING_TRIES = 6
@@ -37,6 +38,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
   useEffect(() => { latest.current = { pathname, wide } })
   const reply = useRef<AbortController | null>(null)
   useEffect(() => () => reply.current?.abort(), [])
+  const { speaking, speak, hush, unlock } = useSpeaker()
 
   const handle = useCallback((messageId: string, event: StreamEvent) => {
     updateItems(messageId, (items) => addEvent(items, event))
@@ -58,19 +60,20 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, how: MessageInput['input_type'] = 'typed') => {
     if (reply.current) return
+    hush()
     const controller = new AbortController()
     const { signal } = controller
     reply.current = controller
     setReplying(true)
     setThinking(true)
-    const message = newMessage(text, 'typed')
+    const message = newMessage(text, how)
     try {
       const chat = (await queryClient.fetchQuery(chatQuery)) ?? (await request<Chat>('POST', '/genie/chats', { signal }))
       signal.throwIfAborted()
       queryClient.setQueryData(queryKey, { ...chat, messages: [...chat.messages, message] })
-      const body: MessageInput = { text, input_type: 'typed', ...describePage(latest.current.pathname) }
+      const body: MessageInput = { text, input_type: how, ...describePage(latest.current.pathname) }
       let finished = false
       for (let tries = 1; !finished; tries++) {
         try {
@@ -86,6 +89,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
           await wait(500)
         }
       }
+      if (how === 'tap') void speak(chat.id)
     } catch (error) {
       updateItems(message.id, (items) => [
         ...endTools(items),
@@ -99,7 +103,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       setThinking(false)
       setBusy(false)
     }
-  }, [handle])
+  }, [handle, hush, speak])
 
   const actions = useMemo(() => ({
     show: (message?: string) => {
@@ -109,13 +113,16 @@ export function GenieProvider({ children }: { children: ReactNode }) {
         void send(message)
       }
     },
-    hide: () => setOpen(false),
+    hide: () => { hush(); setOpen(false) },
     leave: () => { if (!latest.current.wide) setOpen(false) },
     setTab,
-    send: (text: string) => void send(text),
+    send: (text: string, how?: MessageInput['input_type']) => void send(text, how),
     stop: () => reply.current?.abort(),
+    unlockVoice: unlock,
+    hush,
     startNewChat: async () => {
       reply.current?.abort()
+      hush()
       try {
         queryClient.setQueryData(queryKey, await request<Chat>('POST', '/genie/chats'))
       } catch (error) {
@@ -125,6 +132,7 @@ export function GenieProvider({ children }: { children: ReactNode }) {
     placeOrder: async (confirmationId: string) => {
       const chat = queryClient.getQueryData(queryKey)
       if (!chat) return
+      hush()
       try {
         const order = await request<Order>('POST', `/genie/chats/${chat.id}/orders`, {
           body: { confirmation_id: confirmationId },
@@ -142,11 +150,11 @@ export function GenieProvider({ children }: { children: ReactNode }) {
       }
       void refreshCarts().catch(() => {})
     },
-  }), [send])
+  }), [send, unlock, hush])
 
   const genie = useMemo<Genie>(
-    () => ({ open, tab, replying, thinking, busy, ...actions }),
-    [open, tab, replying, thinking, busy, actions],
+    () => ({ open, tab, replying, thinking, busy, speaking, ...actions }),
+    [open, tab, replying, thinking, busy, speaking, actions],
   )
   return <GenieContext value={genie}>{children}</GenieContext>
 }

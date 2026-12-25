@@ -18,7 +18,7 @@ export function openApp(path: string, routes: Record<string, Handler>) {
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const route = `${init.method} ${url.replace(/^\/api/, '').replace(/\?.*/, '')}`
-    const body = init.body ? JSON.parse(init.body as string) : null
+    const body = init.body instanceof Blob ? { file: init.body.type } : init.body ? JSON.parse(init.body as string) : null
     calls.push({ route, body })
     queries.push(url)
     const reply = (routes[route] ?? defaults[route])?.(body) ?? { status: 404, body: { detail: route } }

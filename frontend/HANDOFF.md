@@ -300,8 +300,12 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 | `GET /api/genie/chat` | The latest chat with its messages, or `null` |
 | `POST /api/genie/chats` | Starts a new chat |
 | `POST /api/genie/chats/{id}/messages` | Sends `{text, input_type, page, restaurant_id}` and streams the reply |
+| `POST /api/genie/transcripts` | Turns a recording into `{text}`. The body is the audio itself, as WebM, MP4 or Ogg: at most 1 MB and 30 seconds |
+| `POST /api/genie/chats/{id}/speech` | The latest reply as an MP3 |
 | `POST /api/genie/chats/{id}/orders` | The "Place order" button: `{confirmation_id}` |
 | `DELETE /api/genie/chats/{id}/rules?allergens=peanut&diet=veg` | Removes exactly those rules from this chat |
+
+**Voice:** send the transcript as a message with `input_type: "tap"`. After `done`, get the speech and play it. It answers 404 if the latest message wasn't spoken. **422** means nothing was heard, **429** that a limit was reached, and **503** that voice isn't working: show `detail`, and let the user type. Phones only play sound later if the same player was started during a tap, so `useSpeaker` does that first.
 
 **Reading a stream:** use `fetch`, because `EventSource` can't send the token. Each `data:` line is one JSON event with a `type`. Ignore lines that start with `:`. To stop a reply, abort the request.
 
