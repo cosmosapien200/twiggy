@@ -332,6 +332,36 @@ describe('hands-free', () => {
     expect(card.querySelector('img[src*=approves]')).toBeNull()
   })
 
+  describe('the screen', () => {
+    const release = vi.fn(async () => {})
+    const keepOn = vi.fn()
+    beforeEach(() => {
+      release.mockClear()
+      keepOn.mockReset().mockResolvedValue({ release })
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: keepOn } })
+    })
+    afterEach(() => { Reflect.deleteProperty(navigator, 'wakeLock') })
+
+    test('stays on for the whole conversation, and no longer', async () => {
+      const { panel } = await talk()
+      await panel.findByText('Listening…')
+      FakeWorker.last.hear('end')
+      await waitFor(() => expect(heard()).toContain('reply'))
+      expect(keepOn).toHaveBeenCalledExactlyOnceWith('screen')
+      expect(release).not.toHaveBeenCalled()
+      await userEvent.click(await button('End'))
+      await waitFor(() => expect(release).toHaveBeenCalledOnce())
+    })
+
+    test('may lock if the browser refuses, and the conversation still works', async () => {
+      keepOn.mockRejectedValue(new DOMException('low battery', 'NotAllowedError'))
+      const { panel } = await talk()
+      await panel.findByText('Listening…')
+      await userEvent.click(await button('End'))
+      expect(await screen.findByLabelText('Message Genie')).toBeInTheDocument()
+    })
+  })
+
   test('a noise is ignored, and closing the panel turns the microphone off', async () => {
     vi.spyOn(toast, 'error')
     const { sent, panel } = await talk({ [LISTEN]: () => ({ status: 422, body: { detail: "Genie didn't hear anything." } }) })

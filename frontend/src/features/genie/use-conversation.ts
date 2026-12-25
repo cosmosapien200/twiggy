@@ -6,6 +6,7 @@ import { loudnessOf } from './loudness'
 import microphone from './microphone.worklet.js?url&no-inline'
 import type { Hearing } from './turn-finder'
 import type { FromWorker, ToWorker } from './turn.worker'
+import { useAwakeScreen } from './use-awake-screen'
 import { makeWav } from './wav'
 
 const SILENT_MS = 30_000
@@ -49,6 +50,7 @@ export function useConversation({ hearing, onStart, onHeard }: {
     setState('off')
   }, [])
   useEffect(() => end, [end])
+  useAwakeScreen(state !== 'off') // a locked phone hides the page, which ends the conversation
 
   useEffect(() => {
     if (hearing === 'deaf') upload.current?.abort() // a typed message went first
