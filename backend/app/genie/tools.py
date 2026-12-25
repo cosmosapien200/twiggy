@@ -12,7 +12,7 @@ from app.core import db
 from app.core.types import CatalogId
 from app.genie.guard import find_unsafe
 from app.genie.rules import add_rules
-from app.genie.schemas import Option, OptionsItem, QuestionItem
+from app.genie.schemas import GoodbyeEvent, Option, OptionsItem, QuestionItem
 from app.genie.turn import Turn
 from app.mcp.schemas import AgentDish, AgentRestaurant
 from app.profile.schemas import AllergenLabels
@@ -122,4 +122,14 @@ async def note_diet_or_allergy(
     }
 
 
-own_tools = FunctionToolset[Turn](tools=[show_options, note_diet_or_allergy])
+async def end_conversation(ctx: RunContext[Turn]) -> dict[str, Any]:
+    """End the spoken conversation, which turns the user's microphone off.
+
+    Only when they say goodbye, or that they need nothing more. Not when they only say no to a
+    dish, a bill or an order, and not if anything they asked for is still left to do.
+    """
+    ctx.deps.send(GoodbyeEvent())
+    return {"next": "Say a short, warm goodbye, and ask nothing"}
+
+
+own_tools = FunctionToolset[Turn](tools=[show_options, note_diet_or_allergy, end_conversation])

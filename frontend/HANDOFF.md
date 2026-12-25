@@ -305,7 +305,7 @@ An order has `id`, `status`, `can_cancel`, `restaurant_id`, `restaurant`, `items
 | `POST /api/genie/chats/{id}/orders` | The "Place order" button: `{confirmation_id}` |
 | `DELETE /api/genie/chats/{id}/rules?allergens=peanut&diet=veg` | Removes exactly those rules from this chat |
 
-**Voice:** send the transcript as a message with `input_type: "tap"`. After `done`, get the speech and play it. It answers 404 if the latest message wasn't spoken. **422** means nothing was heard, **429** that a limit was reached, and **503** that voice isn't working: show `detail`, and let the user type. Phones only play sound later if the same player was started during a tap, so `useSpeaker` does that first.
+**Voice:** send the transcript as a message with `input_type: "tap"`, or `"hands_free"` if the microphone stays on. A hands-free reply can include a `goodbye` event, which isn't saved: once the reply has been spoken, turn the microphone off. A `tool` event's `name` says which tool it is, so that Genie can say something fitting while he works. It is null in older chats. After `done`, get the speech and play it. It answers 404 if the latest message wasn't spoken. **422** means nothing was heard, **429** that a limit was reached, and **503** that voice isn't working: show `detail`, and let the user type. Phones only play sound later if the same player was started during a tap, so `useSpeaker` does that first.
 
 **Reading a stream:** use `fetch`, because `EventSource` can't send the token. Each `data:` line is one JSON event with a `type`. Ignore lines that start with `:`. To stop a reply, abort the request.
 

@@ -30,7 +30,9 @@ class MessageInput(BaseModel):
 
 
 class TranscriptOutput(BaseModel):
-    text: str = Field(description="What was said. Send it as a message with input_type tap")
+    text: str = Field(
+        description="What was said. Send it as a message with input_type tap or hands_free"
+    )
 
 
 class OrderInput(BaseModel):
@@ -52,6 +54,7 @@ class ToolItem(BaseModel):
 
     type: Literal["tool"] = "tool"
     id: UUID
+    name: str | None = Field(None, description="The tool. Older chats don't have it")
     label: str
     state: Literal["running", "done", "failed"]
 
@@ -135,6 +138,12 @@ class CartEvent(BaseModel):
     type: Literal["cart"] = "cart"
 
 
+class GoodbyeEvent(BaseModel):
+    """The user is done talking. Turn the microphone off when the reply has been spoken."""
+
+    type: Literal["goodbye"] = "goodbye"
+
+
 class DoneEvent(BaseModel):
     """The reply is saved, and Genie can take another message."""
 
@@ -142,7 +151,7 @@ class DoneEvent(BaseModel):
 
 
 StreamEvent = Annotated[
-    Item | ThinkingEvent | CartEvent | DoneEvent,
+    Item | ThinkingEvent | CartEvent | GoodbyeEvent | DoneEvent,
     Field(discriminator="type"),
 ]
 

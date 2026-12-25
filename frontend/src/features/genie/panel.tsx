@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { ArrowUp, LoaderCircle, MessageCirclePlus, Mic, Square, VolumeX, X } from 'lucide-react'
+import { ArrowUp, LoaderCircle, MessageCirclePlus, Mic, MicOff, Square, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { messageOf, request } from '@/api/client'
@@ -13,6 +13,7 @@ import { useGenie, type GenieTab } from './genie-context'
 import { Messages } from './messages'
 import { MovingGenie } from './moving-genie'
 import { OrderTab } from './order-tab'
+import { CantConverseError } from './use-conversation'
 import { canRecord, useRecorder } from './use-recorder'
 
 /** The way in, from the corner of every page. */
@@ -101,7 +102,7 @@ export function GeniePanel() {
 }
 
 function Composer({ busy }: { busy: boolean }) {
-  const { send, stop, speaking, hush, unlockVoice } = useGenie()
+  const { send, stop, speaking, hush, unlockVoice, conversation, startConversation, endConversation } = useGenie()
   const [text, setText] = useState('')
   const [writing, setWriting] = useState(false) // turning a recording into text
   const wide = useWide()
@@ -123,7 +124,8 @@ function Composer({ busy }: { busy: boolean }) {
     }
   })
   const talking = recorder.state !== 'off'
-  const typing = !talking && !writing
+  const conversing = conversation !== 'off'
+  const typing = !talking && !writing && !conversing
   useEffect(() => {
     if (wide && typing) field.current?.focus() // on a phone this would open the keyboard over the chat
   }, [wide, typing])
@@ -138,7 +140,12 @@ function Composer({ busy }: { busy: boolean }) {
     hush()
     unlockVoice()
     try {
-      await recorder.start()
+      try {
+        await startConversation()
+      } catch (error) {
+        if (!(error instanceof CantConverseError)) throw error
+        await recorder.start() // the user presses a button when they have finished
+      }
     } catch (error) {
       const refused = error instanceof DOMException && error.name === 'NotAllowedError'
       toast.error(refused
@@ -146,6 +153,12 @@ function Composer({ busy }: { busy: boolean }) {
         : "We couldn't find a microphone that works. You can type instead.")
     }
   }
+  const status = writing || conversation === 'writing' ? 'Writing what you said…'
+    : recorder.state === 'starting' || conversation === 'starting' ? 'Getting ready to listen…'
+      : conversing && busy ? 'Genie is thinking…'
+        : conversing && speaking ? 'Talk to interrupt Genie'
+          : conversation === 'hearing' ? 'Go on, I’m listening…' : 'Listening…'
+  const waiting = writing || conversation === 'writing' || (conversing && busy)
   return (
     <form onSubmit={submit} className="border-t bg-card px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {speaking && (
@@ -169,10 +182,10 @@ function Composer({ busy }: { busy: boolean }) {
           </>
         ) : (
           <p className="flex min-h-9 flex-1 items-center gap-2.5">
-            {writing
+            {waiting
               ? <LoaderCircle className="size-4 animate-spin" aria-hidden />
               : <span className="size-3 rounded-full bg-destructive motion-safe:animate-pulse" aria-hidden />}
-            <span role="status">{writing ? 'Writing what you said…' : recorder.state === 'starting' ? 'Starting the microphone…' : 'Listening…'}</span>
+            <span role="status">{status}</span>
             {recorder.state === 'recording' && (
               <span className="text-muted-foreground tabular-nums">0:{String(recorder.seconds).padStart(2, '0')}</span>
             )}
@@ -181,6 +194,11 @@ function Composer({ busy }: { busy: boolean }) {
         {talking && (
           <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Cancel" onClick={recorder.cancel}>
             <X className="size-5" aria-hidden />
+          </Button>
+        )}
+        {conversing && (
+          <Button type="button" variant="outline" className="h-9 rounded-full border-input bg-card" autoFocus onClick={endConversation}>
+            <MicOff aria-hidden /> End
           </Button>
         )}
         {recorder.state === 'recording' ? (

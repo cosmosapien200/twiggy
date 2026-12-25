@@ -101,9 +101,11 @@ async def speak_reply(session: AsyncSession, user_id: UUID, chat_id: UUID) -> by
         .order_by(ChatMessage.position.desc())
         .limit(1)
     )
-    if message is None or message.input_type != InputType.TAP:
+    if message is None or message.input_type not in (InputType.TAP, InputType.HANDS_FREE):
         raise NotFoundError("There is nothing to say")
-    text, language = speech.write_speech(message.text, message.items)
+    text, language = speech.write_speech(
+        message.text, message.items, hands_free=message.input_type == InputType.HANDS_FREE
+    )
     if not text:
         raise NotFoundError("There is nothing to say")
     await session.commit()  # free the database while Sarvam works

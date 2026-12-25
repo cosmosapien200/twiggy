@@ -21,8 +21,13 @@ logger = logging.getLogger(__name__)
 
 SARVAM = "https://api.sarvam.ai"
 TIMEOUT_SECONDS = 20
-MAX_AUDIO_BYTES = 1_000_000  # the 30 seconds that the web app records are about half of this
-AUDIO_TYPES = {"audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg"}  # what browsers record
+MAX_AUDIO_BYTES = 1_000_000  # 28 seconds of WAV, the longest that the web app sends, is 0.9 MB
+AUDIO_TYPES = {
+    "audio/webm": "webm",  # the first three are what browsers record
+    "audio/mp4": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",  # what the web app makes when the user talks hands-free
+}
 # The web app plays it slower to make it deeper (genie-voice.ts), so it is made faster.
 VOICE = "mukul_hi_suspense"
 PACE = 1.42
@@ -66,8 +71,9 @@ class Allowance:
         self.uses.append((now, user_id))
 
 
-listening = Allowance(a_minute=8, a_day=50, site_a_day=150)
-speaking = Allowance(a_minute=8, a_day=50, site_a_day=150)
+# Hands-free, people say many short things.
+listening = Allowance(a_minute=15, a_day=50, site_a_day=150)
+speaking = Allowance(a_minute=15, a_day=50, site_a_day=150)
 
 
 async def transcribe(user_id: UUID, audio: bytes, content_type: str) -> str:
@@ -118,12 +124,15 @@ async def speak(user_id: UUID, text: str, language: str) -> bytes:
     return response.content
 
 
-def write_speech(said: str, items: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
+def write_speech(
+    said: str, items: Sequence[Mapping[str, Any]], *, hands_free: bool = False
+) -> tuple[str, str]:
     """What to say aloud for a reply, and in which language: en, hi or ta.
 
     A bill is described by this code from the real one, so what the user agrees to is never just
     the model's words. Genie's words after a bill repeat it, so they stay on the screen.
-    said is the user's message.
+    said is the user's message. Hands-free, a short yes isn't enough to order (guard.py), so the
+    user is told what to say.
     """
     words: list[str] = []
     bill = None
@@ -145,7 +154,7 @@ def write_speech(said: str, items: Sequence[Mapping[str, Any]]) -> tuple[str, st
     # must still sound like the user's language.
     language = find_language(reply) or find_language(said) or "en"
     if bill is not None:
-        reply = f"{reply} {_describe_bill(bill, PHRASES[language])}".strip()
+        reply = f"{reply} {_describe_bill(bill, PHRASES[language], hands_free)}".strip()
     elif has_order:
         reply = f"{PHRASES[language].ordered} {reply}".strip()
     # The voice only pauses properly at a line break. After a full stop it hurries on.
@@ -167,6 +176,7 @@ class Phrases:
     over: str
     more: str
     ask: str
+    ask_hands_free: str
     ordered: str
 
 
@@ -180,6 +190,7 @@ PHRASES = {
         over="That is {over} over your budget of {budget}.",
         more="and {more} more dishes",
         ask="Should I place the order?",
+        ask_hands_free="To order, say: Yes, place the order.",
         ordered="Your wish is granted!",
     ),
     "hi": Phrases(
@@ -189,6 +200,7 @@ PHRASES = {
         over="यह आपके {budget} के budget से {over} ज़्यादा है।",
         more="और {more} dishes",
         ask="Order कर दूँ?",
+        ask_hands_free="Order करने के लिए बोलिए: हाँ, order कर दो।",
         ordered="आपका हुकुम पूरा हुआ, मेरे आका!",
     ),
     "ta": Phrases(
@@ -198,12 +210,13 @@ PHRASES = {
         over="இது உங்கள் {budget} budget-ஐ விட {over} அதிகம்.",
         more="இன்னும் {more} dishes",
         ask="Order பண்ணட்டுமா?",
+        ask_hands_free="Order பண்ண, ஆமா, order பண்ணுங்க என்று சொல்லுங்க.",
         ordered="ஆலம்பனா! உங்கள் உத்தரவு நிறைவேறியது!",
     ),
 }
 
 
-def _describe_bill(bill: Mapping[str, Any], phrases: Phrases) -> str:
+def _describe_bill(bill: Mapping[str, Any], phrases: Phrases, hands_free: bool) -> str:
     lines = [f"{item['quantity']} {_plain(item['name'])}" for item in bill["items"]]
     if (more := len(lines) - MAX_BILL_LINES) > 0:
         lines = [*lines[:MAX_BILL_LINES], phrases.more.format(more=more)]
@@ -220,7 +233,8 @@ def _describe_bill(bill: Mapping[str, Any], phrases: Phrases) -> str:
         parts.append(phrases.raised)
     if bill.get("over_budget_by"):
         parts.append(phrases.over)
-    return " ".join(part.format(**facts) for part in [*parts, phrases.ask])
+    parts.append(phrases.ask_hands_free if hands_free else phrases.ask)
+    return " ".join(part.format(**facts) for part in parts)
 
 
 def _rupees(amount: float) -> str:

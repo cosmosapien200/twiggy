@@ -5,6 +5,7 @@ export function addEvent(items: ChatItem[], event: StreamEvent): ChatItem[] {
   switch (event.type) {
     case 'thinking':
     case 'cart':
+    case 'goodbye':
     case 'done':
       return items
     case 'text': {

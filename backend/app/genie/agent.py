@@ -104,6 +104,8 @@ def connect_tools(mcp_app: Any, token: str) -> tuple[AbstractToolset[Turn], http
 class GuardedTools(WrapperToolset[Turn]):
     async def get_tools(self, ctx: RunContext[Turn]) -> dict[str, ToolsetTool[Turn]]:
         tools = await super().get_tools(ctx)
+        if ctx.deps.input_type != InputType.HANDS_FREE:  # there is no conversation to end
+            del tools["end_conversation"]
         place = tools["place_order"]
         tools["place_order"] = replace(place, tool_def=_describe_place_order(place.tool_def))
         add = tools["add_to_cart"]
@@ -128,7 +130,9 @@ class GuardedTools(WrapperToolset[Turn]):
                     "You have used all your tool calls for this message. Tell the user what you "
                     "have found so far, and what is left to do"
                 )
-            step = ToolItem(id=uuid4(), label=running_label(name, tool_args), state="running")
+            step = ToolItem(
+                id=uuid4(), name=name, label=running_label(name, tool_args), state="running"
+            )
             turn.send(step)
             try:
                 args = await _check_call(turn, name, tool_args)
@@ -137,9 +141,11 @@ class GuardedTools(WrapperToolset[Turn]):
                     await _check_result(turn, name, tool_args, result, args.get("dish_id"))
                 )
             except BaseException:
-                turn.send(ToolItem(id=step.id, label=failed_label(name), state="failed"))
+                failed = {"label": failed_label(name), "state": "failed"}
+                turn.send(step.model_copy(update=failed))
                 raise
-            turn.send(ToolItem(id=step.id, label=done_label(name, args, result), state="done"))
+            done = {"label": done_label(name, args, result), "state": "done"}
+            turn.send(step.model_copy(update=done))
             if ctx.tool_call_id:
                 turn.results[ctx.tool_call_id] = result
             return result
