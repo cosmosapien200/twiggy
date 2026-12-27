@@ -215,7 +215,7 @@ With several copies of the app, popups would need a shared key (`RequestStateSec
 **Voice:** the web app records, and `POST /genie/transcripts` returns the text. The app then sends it as a normal message with `input_type` `tap` or `hands_free`, so every rule here applies. When the reply is done, `POST /genie/chats/{id}/speech` returns it as an MP3.
 
 - The words come from the saved reply, never from the request, so nobody can use our credits to speak something else.
-- `write_speech` describes a bill from the real bill: dishes, restaurant, total and budget, then the question. Genie's own words after a bill stay on the screen. It also picks the language by the script of the words.
+- `write_speech` describes a bill from the real bill: dishes, restaurant, total and budget, then the question. Genie's own words after a bill stay on the screen. It also picks the language by the script of the words. Order ids are left out.
 - `numbers.py` writes numbers as English words before they are spoken.
 - `ToolItem.name` is the tool's name. The web app picks a spoken filler by it.
 - `end_conversation` exists only for hands-free messages. It sends a `goodbye` event, and the web app then turns the microphone off.

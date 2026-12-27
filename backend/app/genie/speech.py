@@ -41,7 +41,13 @@ UNHEARD = "Genie didn't hear anything. Try again, a little closer to the microph
 
 SCRIPTS = {"hi": re.compile(r"[\u0900-\u097f]"), "ta": re.compile(r"[\u0b80-\u0bff]")}
 EXPRESSION = {"en": 0.9, "hi": 1.0, "ta": 0.6}  # up to 1. At 1, Tamil sounds overdone
-SENTENCE_END = re.compile(r"(?<=[.!?।]) ")
+SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
+# An order's id, or only the start of it, as Genie sometimes writes it.
+ORDER_ID = re.compile(
+    r"\b(?=[0-9a-f]*\d)[0-9a-f]{8}(?:(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?\b…?",
+    re.IGNORECASE,
+)
+CLAUSE_END = re.compile(r"[,;]\s+|\s+[-–—]\s+|\s*\n\s*")
 SYMBOLS = re.compile(r"[*_#`|\U0001f000-\U0001faff\u2600-\u27bf\ufe0f]")
 
 
@@ -147,7 +153,8 @@ def write_speech(
                 words.append(f"{item['question']} {', '.join(item['answers'])}.")
             case "error":
                 words.append(item["message"])
-    reply = " ".join(SYMBOLS.sub("", " ".join(words)).split())
+    sentences = SENTENCE_END.split(SYMBOLS.sub("", " ".join(words)))
+    reply = " ".join(" ".join(map(_leave_out_ids, sentences)).split())
     if len(reply) > MAX_WORDS:
         reply = reply[:MAX_WORDS].rsplit(" ", 1)[0]
     # The voice must fit what it reads. Genie sometimes answers in English letters, though, and that
@@ -159,6 +166,22 @@ def write_speech(
         reply = f"{PHRASES[language].ordered} {reply}".strip()
     # The voice only pauses properly at a line break. After a full stop it hurries on.
     return SENTENCE_END.sub("\n\n", say_numbers(reply)), language
+
+
+def _leave_out_ids(words: str) -> str:
+    """The words without order ids, which stay on the screen but mean nothing when heard.
+
+    A part that ends in an id, such as "Your order ID is …", was only there to give it.
+    """
+    if not ORDER_ID.search(words):
+        return words
+    words = re.sub(r"\([^()]*\)", lambda part: "" if ORDER_ID.search(part[0]) else part[0], words)
+    kept = []
+    for clause in CLAUSE_END.split(words):
+        after_id = ORDER_ID.split(clause)[-1]
+        if any(letter.isalnum() for letter in after_id):
+            kept.append(ORDER_ID.sub("", clause))
+    return ", ".join(kept)
 
 
 def find_language(text: str) -> str | None:

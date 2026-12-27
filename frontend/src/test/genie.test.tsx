@@ -281,3 +281,37 @@ test('events build up a reply', () => {
     text('One two'), { type: 'tool', id: 'a', label: 'Finished', state: 'done' }, text('three'),
   ])
 })
+
+test('Genie\'s words are formatted, without links, pictures or HTML', async () => {
+  openApp('/', { 'GET /genie/chat': () => ({ body: chatOf([text([
+    '## Two ideas',
+    '- **Masala Dosa**, ₹120',
+    '- Idli, ~₹60~',
+    '',
+    'First line',
+    'Second line',
+    '',
+    '| Dish | Price |',
+    '|---|---|',
+    '| Vada | ₹50 |',
+    '',
+    '[Pay here](https://bad.example) or https://bad.example/x ![pixel](https://bad.example/y.png) <b>raw</b>',
+  ].join('\n')) as ChatItem]) }) })
+  const chat = within(await openPanel())
+  expect(await chat.findByRole('heading', { name: 'Two ideas' })).toBeInTheDocument()
+  expect(chat.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Masala Dosa, ₹120', 'Idli, ~₹60~'])
+  expect(chat.getByText('Masala Dosa').tagName).toBe('STRONG')
+  expect(chat.getByText(/First line/).querySelector('br')).toBeInTheDocument()
+  expect(chat.getByRole('cell', { name: '₹50' })).toBeInTheDocument()
+  const log = within(chat.getByRole('log'))
+  expect(log.getByText(/Pay here/)).toHaveTextContent('<b>raw</b>')
+  expect(log.queryByRole('link')).toBeNull()
+  expect(chat.getByRole('log').querySelector('img')).toBeNull()
+})
+
+test('the user\'s own message stays as they typed it', async () => {
+  const chat = chatOf([])
+  chat.messages[0].text = '**not bold**'
+  openApp('/', { 'GET /genie/chat': () => ({ body: chat }) })
+  expect(await within(await openPanel()).findByText('**not bold**')).toBeInTheDocument()
+})
