@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { BillCard, OptionsCard, OrderCard, QuestionCard, RuleCard } from './cards'
 import { ideasAt, isNew } from './chat'
 import { useGenie } from './genie-context'
+import { Markdown } from './markdown'
 import { MovingGenie } from './moving-genie'
 
 const NEAR_END = 120 // pixels
@@ -115,7 +116,7 @@ function Exchange({ chat, message, isLast }: { chat: Chat; message: ChatMessage;
 function Item({ chat, message, item, canAnswer }: { chat: Chat; message: ChatMessage; item: ChatItem; canAnswer: boolean }) {
   const { send } = useGenie()
   switch (item.type) {
-    case 'text': return <p className="max-w-[92%] whitespace-pre-wrap">{item.text.trimEnd()}</p>
+    case 'text': return <Markdown text={item.text} />
     case 'tool': {
       const Icon = { running: LoaderCircle, done: Check, failed: X }[item.state]
       return (

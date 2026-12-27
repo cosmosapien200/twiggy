@@ -266,3 +266,28 @@ def test_the_voice_fits_the_words(said, reply, language):
 def test_a_question_is_read_with_its_answers():
     question = {"type": "question", "question": "Which one?", "answers": ["Plain", "Large"]}
     assert speech.write_speech("x", [question]) == ("Which one?\n\nPlain, Large.", "en")
+
+
+ID = "3f9a1c42-7b1e-4d0a-9c55-0a1b2c3d4e5f"
+
+
+@pytest.mark.parametrize(
+    ("reply", "said"),
+    [
+        (f"Order placed! Your order ID is {ID}. Enjoy!", "Order placed! Enjoy!"),
+        (f"Placed!\n- **Order ID:** `{ID}`\n- Total: ₹456", "Placed! Total: ₹456"),
+        (f"Your order (ID: {ID}) will arrive soon.", "Your order will arrive soon."),
+        (
+            f"Your order #{ID} is on its way, in 20 minutes.",
+            "Your order is on its way, in 20 minutes.",
+        ),
+        ("Order 3F9A1C42… is ready.", "Order is ready."),
+        ("Your order ID is 3f9a1c42.", ""),
+        (f"आपका order ID {ID} है। 27 minutes लगेंगे।", "आपका order ID है। 27 minutes लगेंगे।"),
+        ("2 Dosas, ₹1,250.50, in 27 minutes.", "2 Dosas, ₹1,250.50, in 27 minutes."),
+    ],
+)
+def test_order_ids_are_never_read_out(reply, said, monkeypatch):
+    monkeypatch.setattr(speech, "say_numbers", lambda text: text)
+    spoken, _ = speech.write_speech("x", [{"type": "text", "text": reply}])
+    assert " ".join(spoken.split()) == said
